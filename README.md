@@ -6,7 +6,7 @@
 
 ## 安装与使用
 
-1. 在 VCC 或 ALCOM 添加 [LGC VRC Packages 订阅](https://lgcchina.github.io/LGC-VRC-Packages/index.json)，在项目中安装 **LGC网格UV绘画工具**。已订阅的用户刷新包列表后即可更新。
+1. 在 VCC 或 ALCOM 添加 [LGC VRC Packages 订阅](https://lgcchina.github.io/LGC-VRC-Packages)，在项目中安装 **LGC网格UV绘画工具**。已订阅的用户刷新包列表后即可更新。
 2. 在 Unity 顶部菜单打开 **LGC → LGC网格UV绘画工具**，将场景模型拖到画布上，选择网格和材质槽。
 3. 需要清空工作区时，选「文件 → 新建工程」。从零绘制可选「新建空白画布」，之后拖入模型可选择替换底图、仅绑定 UV 或从模型重新开始。
 4. 在绘制层上编辑，按 **Ctrl+S** 保存分层工程。要应用到材质时，导出 PNG 后再指定贴图。
