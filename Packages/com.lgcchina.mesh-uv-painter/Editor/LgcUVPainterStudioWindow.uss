@@ -1,0 +1,1396 @@
+#studio {
+    --frame: #212123;
+    --panel: #39393b;
+    --bar: #404042;
+    --edge: #19191b;
+    --canvas: #29292b;
+    --glyph: #dedee1;
+    --hover: #505054;
+    --selected: #365674;
+    --accent: #739dc5;
+    flex-grow: 1;
+    background-color: var(--frame);
+}
+
+#studio.light {
+    --frame: #adadae;
+    --panel: #cfcfd1;
+    --bar: #d9d9db;
+    --edge: #979799;
+    --canvas: #bcbcbf;
+    --glyph: #333338;
+    --hover: #e4e4e6;
+    --selected: #a2c8ec;
+    --accent: #467aa9;
+}
+
+#top-bar {
+    height: 36px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 7px;
+    flex-shrink: 0;
+    background-color: var(--bar);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--edge);
+}
+
+#top-bar Button {
+    height: 26px;
+    flex-direction: row;
+    flex-shrink: 0;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+    padding: 0 7px;
+    color: var(--glyph);
+    font-size: 13px;
+    background-image: none;
+    background-color: transparent;
+    border-width: 1px;
+    border-color: transparent;
+    border-radius: 3px;
+}
+
+#top-bar Button:hover {
+    background-color: var(--hover);
+}
+
+#top-bar Button:active, #top-bar Button.selected {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+
+#top-bar .menu Image {
+    width: 19px;
+    height: 19px;
+    --unity-image-tint-color: var(--glyph);
+}
+
+#top-bar .menu {
+    width: 33px;
+    padding: 0;
+}
+
+#top-bar .divider {
+    height: 17px;
+    width: 1px;
+    margin: 0 7px;
+    background-color: var(--frame);
+}
+
+#top-bar .history {
+    width: 29px;
+    padding: 0;
+}
+
+#top-bar .glyph, #top-bar .picker Image {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+#top-bar Label, #command-feedback {
+    color: var(--glyph);
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+#top-bar .picker {
+    width: 158px;
+    flex-shrink: 1;
+    min-width: 94px;
+    padding: 0 6px;
+    background-color: var(--canvas);
+    border-color: var(--frame);
+}
+
+#top-bar #material {
+    margin-left: 4px;
+    width: 146px;
+}
+
+#top-bar .picker:hover, #top-bar .picker.menu-open {
+    border-color: var(--accent);
+}
+
+#top-bar .picker Label {
+    flex-grow: 1;
+    margin: 0 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#top-bar .picker .arrow {
+    width: 12px;
+    height: 12px;
+}
+
+#bar-spacer {
+    flex-grow: 1;
+    min-width: 4px;
+}
+
+#top-bar .switch {
+    margin-left: 5px;
+    background-color: var(--panel);
+    border-color: var(--frame);
+}
+
+#top-bar #reset-view Image {
+    width: 16px;
+    height: 16px;
+    --unity-image-tint-color: var(--glyph);
+}
+
+#top-bar .switch Label {
+    margin-left: 5px;
+}
+
+#top-bar .switch.selected:hover {
+    border-color: var(--glyph);
+}
+
+#top-bar.compact #target, #top-bar.compact #material {
+    width: 115px;
+    min-width: 78px;
+}
+
+#top-bar #bar-spacer { min-width: 96px; }
+
+#top-bar.compact .menu {
+    width: 29px;
+}
+
+#top-bar.compact .divider {
+    margin: 0 4px;
+}
+
+#top-bar.compact .switch {
+    padding: 0 6px;
+}
+
+#top-bar.compact .switch Label, #top-bar.compact .picker Image {
+    display: none;
+}
+
+#top-bar.compact .picker .arrow {
+    display: flex;
+}
+
+#top-bar.compact .picker Label {
+    margin: 0 2px;
+}
+
+#top-bar Button.menu-open {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+
+#studio-menu {
+    position: absolute;
+    background-color: var(--bar);
+    color: var(--glyph);
+    border-width: 1px;
+    border-color: var(--edge);
+    border-radius: 4px;
+    padding: 4px;
+}
+
+#studio-menu Button {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    height: 25px;
+    margin: 0;
+    padding: 0 5px;
+    border-width: 0;
+    border-radius: 2px;
+    background-image: none;
+    background-color: transparent;
+    color: var(--glyph);
+}
+
+#studio-menu Button:hover, #studio-menu Button:focus {
+    background-color: var(--selected);
+}
+
+#studio-menu Label {
+    margin: 0;
+    padding: 0;
+    color: var(--glyph);
+    font-size: 13px;
+}
+
+#studio-menu #scroll-hint {
+    height: 18px;
+    font-size: 11px;
+    opacity: 0.75;
+    -unity-text-align: middle-center;
+}
+
+#studio-menu .checkmark {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+}
+
+#studio-menu .menu-separator {
+    height: 1px;
+    margin: 4px;
+    background-color: var(--frame);
+}
+
+#workspace {
+    flex-direction: row;
+    flex-grow: 1;
+    margin: 6px;
+}
+
+#sidebar {
+    width: 35%;
+    min-width: 247px;
+    max-width: 360px;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+
+#panels {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
+}
+
+#tools, #properties, #canvas, #sidebar-footer {
+    background-color: var(--panel);
+    border-width: 1px;
+    border-color: var(--edge);
+    border-radius: 3px;
+}
+
+#tools {
+    width: 52px;
+    min-height: 0;
+    align-items: center;
+    padding-top: 8px;
+    margin-right: 6px;
+    overflow: hidden;
+}
+
+#properties, #document, #canvas {
+    flex-grow: 1;
+}
+
+#document {
+    min-width: 0;
+    flex-basis: 0;
+}
+
+#tool-options {
+    min-height: 0;
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+#tool-options .option-page {
+    padding: 5px 8px 5px;
+    flex-shrink: 0;
+}
+
+#properties #tool-options .section-title {
+    margin: 7px 2px 4px;
+    color: var(--glyph);
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+#tool-options .option-row, #tool-options .number-head, #blend-row, .studio-number {
+    flex-direction: row;
+    align-items: center;
+    height: 28px;
+    min-width: 0;
+    flex-shrink: 0;
+}
+
+#properties .option-row Label {
+    padding: 0 4px 0 2px;
+    font-size: 12px;
+}
+
+#tool-options ColorField, #tool-options .option-row IntegerField {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 21px;
+    margin: 0 2px 0 4px;
+    padding: 0;
+}
+
+#tool-options Toggle {
+    height: 26px;
+    margin: 0 2px;
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--glyph);
+}
+
+#tool-options Toggle .unity-toggle__input {
+    justify-content: flex-start;
+}
+
+#properties #tool-options .option-button {
+    height: 25px;
+    flex-shrink: 0;
+    margin: 2px;
+    background-color: var(--bar);
+    border-width: 1px;
+    border-color: var(--frame);
+    border-radius: 3px;
+    font-size: 12px;
+}
+
+#properties #tool-options .option-row .option-button {
+    flex-basis: 0;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+#properties #tool-options #selection-shape .option-row {
+    height: 47px;
+}
+
+#properties #tool-options #selection-shape .option-button {
+    height: 43px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1px;
+}
+
+#selection-shape Image {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    --unity-image-tint-color: var(--glyph);
+}
+
+#properties #selection-shape .option-row Label {
+    padding: 0;
+    margin: 2px 0 0 0;
+    font-size: 11px;
+    -unity-text-align: middle-center;
+}
+
+#properties #tool-options .flip-button {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+#properties .flip-button Label {
+    padding: 0;
+    margin-left: 5px;
+}
+
+#tool-options .flip-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    --unity-image-tint-color: var(--glyph);
+}
+
+#tool-options .flip-row.narrow {
+    height: 58px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+#properties #tool-options .flip-row.narrow .flip-button {
+    flex-basis: 25px;
+    flex-grow: 0;
+}
+
+#properties #tool-options .option-button:hover {
+    background-color: var(--hover);
+}
+
+#properties #tool-options .option-button.selected {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+
+.studio-number.stacked {
+    height: 46px;
+    flex-direction: column;
+    align-items: stretch;
+    margin: 3px 2px 0;
+}
+
+#properties .number-head Label {
+    flex-grow: 1;
+    font-size: 12px;
+}
+
+#properties .number-head .unit {
+    flex-grow: 0;
+}
+
+#properties .studio-number.stacked SliderInt {
+    flex-grow: 0;
+    flex-basis: 16px;
+    margin: 0;
+}
+
+#properties .studio-number.stacked IntegerField {
+    width: 43px;
+}
+
+.studio-number SliderInt {
+    margin: 0 5px;
+    padding: 0;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+.studio-number IntegerField {
+    width: 34px;
+    height: 20px;
+    flex-shrink: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.studio-number IntegerField .unity-text-field__input {
+    -unity-text-align: middle-center;
+}
+
+#studio .studio-number .unit {
+    width: 16px;
+    font-size: 11px;
+    opacity: 0.78;
+    margin-left: 2px;
+}
+
+#canvas {
+    background-color: var(--canvas);
+    overflow: hidden;
+}
+
+#canvas-hint {
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    flex-grow: 1;
+}
+
+#canvas-hint Label {
+    color: var(--glyph);
+    font-size: 12px;
+    opacity: 0.8;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    max-width: 100%;
+}
+
+#canvas-hint #drop-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    opacity: 1;
+    margin-bottom: 5px;
+}
+
+#start-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: center;
+    margin-top: 12px;
+}
+
+#start-actions Button {
+    background-image: none;
+    background-color: var(--bar);
+    color: var(--glyph);
+    border-width: 1px;
+    border-radius: 4px;
+    border-color: var(--frame);
+    height: 28px;
+    margin: 3px;
+    padding: 0 10px;
+}
+
+#start-actions Button:hover {
+    background-color: var(--hover);
+    border-color: var(--accent);
+}
+
+#paint-surface {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+#studio-menu {
+    max-height: 82%;
+}
+
+#studio-menu Button Label {
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#sidebar-footer {
+    overflow: hidden;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px;
+    margin-top: 6px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+#image-size, #layer-status {
+    margin: 0;
+    padding: 0;
+    color: var(--glyph);
+    font-size: 12px;
+}
+
+#layer-status {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#properties .size-hint {
+    white-space: normal;
+    margin: 8px 2px 4px;
+    font-size: 11px;
+    opacity: 0.8;
+    color: var(--glyph);
+}
+
+#image-size {
+    flex-shrink: 0;
+    opacity: 0.8;
+    margin-left: 5px;
+}
+
+#hint-bar {
+    height: 24px;
+    margin-top: 6px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 8px;
+    flex-shrink: 0;
+    background-color: var(--panel);
+    border-color: var(--edge);
+    border-width: 1px;
+    border-radius: 3px;
+}
+
+#hint-bar Image {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    margin-right: 6px;
+    --unity-image-tint-color: var(--accent);
+}
+
+#command-feedback, #top-bar #project-title, #settings-dialog .reference-row Label,
+#settings-dialog #project-model, #settings-dialog #project-summary, #studio-menu Button Label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    font-size: 12px;
+}
+
+#bar-spacer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+    flex-basis: 114px;
+    overflow: hidden;
+}
+
+#top-bar #project-state {
+    flex-shrink: 0;
+    font-size: 11px;
+    margin-left: 6px;
+    opacity: 0.74;
+}
+
+#command-feedback.repair-link {
+    cursor: link;
+    -unity-font-style: bold;
+}
+
+#command-feedback.repair-link, #top-bar #project-state.dirty, #settings-dialog Label.missing {
+    color: rgb(255, 186, 95);
+    opacity: 1;
+}
+
+#studio.light #command-feedback.repair-link, #studio.light #top-bar #project-state.dirty, #studio.light #settings-dialog Label.missing {
+    color: #924518;
+}
+
+#properties #gradient-ramp {
+    height: 28px;
+    margin: 4px 2px;
+}
+
+#properties .uv-group {
+    margin: 3px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--frame);
+    padding-bottom: 5px;
+}
+
+#properties .uv-group > Toggle {
+    background-color: var(--bar);
+    height: 26px;
+    padding-left: 4px;
+    margin: 0 0 4px;
+    border-radius: 3px;
+    -unity-font-style: bold;
+}
+
+#properties .uv-group > .unity-foldout__content {
+    margin-left: 0;
+}
+
+#settings-dialog #project-assets { flex-shrink: 1; }
+
+#asset-controls {
+    flex-shrink: 0;
+    padding: 4px 7px;
+    border-top-width: 1px;
+    border-top-color: var(--frame);
+    background-color: var(--bar);
+}
+#asset-ink, #asset-commands { flex-direction: row; align-items: center; height: 28px; flex-shrink: 0; }
+#asset-ink ColorField { min-width: 0; flex-grow: 1; margin-left: 8px; }
+#properties #asset-controls Label { font-size: 11px; }
+#properties #asset-commands Button {
+    height: 25px;
+    margin: 1px 2px;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    border-width: 1px;
+    border-color: var(--frame);
+    background-color: var(--bar);
+    font-size: 12px;
+}
+#properties #asset-commands Button:hover { background-color: var(--hover); }
+#properties #asset-commands #asset-create { border-color: var(--accent); }
+#asset-list { flex-grow: 1; flex-basis: 0; min-height: 0; }
+#properties #add-asset { margin: 2px; height: 25px; flex-shrink: 0; }
+
+#settings-dialog .dialog-row > TextField, #settings-dialog .dialog-row > IntegerField,
+#settings-dialog .dialog-row > ObjectField, #settings-dialog .dialog-row > DropdownField {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+#settings-dialog #project-assets {
+    height: 93px;
+    padding: 3px;
+    margin: 5px 0;
+    background-color: var(--canvas);
+    border-radius: 3px;
+}
+
+#settings-dialog .reference-row {
+    height: 29px;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 6px;
+}
+
+#settings-dialog .reference-row Label {
+    flex-grow: 1;
+}
+
+#settings-dialog #repair-bind, #settings-dialog .reference-row Button {
+    flex-shrink: 0;
+}
+
+#settings-dialog #right-action Button {
+    min-width: 0;
+}
+
+#settings-dialog #right-action {
+    margin-left: 25px;
+}
+
+#sidebar.collapsed {
+    width: 52px;
+    min-width: 52px;
+}
+
+#sidebar.collapsed #tools {
+    margin-right: 0;
+}
+
+#sidebar.collapsed #sidebar-footer {
+    display: none;
+}
+
+#tools .tool {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0 0 6px 0;
+    background-image: none;
+    background-color: transparent;
+    border-width: 1px;
+    border-color: transparent;
+    border-radius: 4px;
+}
+
+#tools .tool Image {
+    width: 22px;
+    height: 22px;
+    --unity-image-tint-color: var(--glyph);
+}
+
+#tools .tool:hover {
+    background-color: var(--hover);
+}
+
+#tools .tool.selected {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+
+#tools .tool.panel-open {
+    background-color: var(--canvas);
+    border-left-width: 3px;
+    border-left-color: var(--accent);
+    padding-right: 2px;
+}
+
+#tools .tool.panel-open.selected {
+    background-color: var(--selected);
+}
+
+#tools.short {
+    padding-top: 4px;
+}
+
+#tools.short .tool {
+    margin-bottom: 2px;
+    flex-shrink: 1;
+}
+
+#tools.short .tool Image {
+    width: 19px;
+    height: 19px;
+}
+
+#properties {
+    min-width: 0;
+    flex-basis: 0;
+    overflow: hidden;
+    color: var(--glyph);
+}
+
+#properties Label {
+    margin: 0;
+    padding: 0;
+    color: var(--glyph);
+    -unity-text-align: middle-left;
+}
+
+#panel-header, #properties .layer-row, #properties .layer-item {
+    flex-direction: row;
+    align-items: center;
+}
+
+#panel-header {
+    height: 34px;
+    padding: 0 5px 0 10px;
+    background-color: var(--bar);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--frame);
+    flex-shrink: 0;
+}
+
+#properties #panel-title {
+    font-size: 13px;
+    flex-grow: 1;
+}
+
+#properties #sample-label {
+    font-size: 11px;
+    opacity: 0.7;
+    margin-right: 4px;
+}
+
+#properties Button {
+    padding: 0;
+    margin: 0;
+    border-width: 0;
+    border-radius: 3px;
+    color: var(--glyph);
+    background-image: none;
+    background-color: transparent;
+}
+
+#properties .icon-button {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+#properties .icon-button Image {
+    width: 16px;
+    height: 16px;
+}
+
+#layers, #library, #layer-list {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+#layer-list {
+    flex-basis: 0;
+}
+
+#layer-options {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    border-bottom-color: var(--frame);
+    border-bottom-width: 1px;
+}
+
+#properties #layer-options Label {
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+#properties #layer-blend {
+    flex-direction: row;
+    height: 22px;
+    align-items: center;
+    flex-grow: 1;
+    padding: 0 5px;
+    margin-left: 6px;
+    background-color: var(--canvas);
+    border-width: 1px;
+    border-color: var(--frame);
+}
+
+#properties #layer-blend Label {
+    flex-grow: 1;
+}
+
+#properties #layer-blend Image {
+    width: 12px;
+    height: 12px;
+}
+
+#properties #layer-blend:hover, #properties #layer-blend.menu-open {
+    border-color: var(--accent);
+}
+
+#properties #layer-opacity {
+    flex-basis: 28px;
+    flex-grow: 0;
+}
+
+#drop-line {
+    position: absolute;
+    top: 0;
+    left: 2px;
+    right: 2px;
+    height: 3px;
+    background-color: var(--accent);
+}
+
+#properties .layer-row {
+    height: 45px;
+    flex-shrink: 0;
+    padding: 0 5px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--frame);
+}
+
+#properties #canvas-backdrop {
+    height: 36px;
+    background-color: var(--bar);
+}
+
+#properties #backdrop-color {
+    width: 34px;
+    min-width: 30px;
+    margin: 0 6px 0 2px;
+}
+
+#properties #canvas-backdrop Label {
+    color: var(--glyph);
+    font-size: 12px;
+}
+
+#properties .layer-item {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 100%;
+    justify-content: flex-start;
+}
+
+#properties #layer-rename {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 24px;
+    margin: 0 3px;
+}
+
+#properties .layer-item Label {
+    min-width: 0;
+    flex-basis: 0;
+    flex-grow: 1;
+    margin: 0 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#layer-effects { flex-direction: row; flex-shrink: 0; align-items: center; }
+#layer-effects Image { width: 14px; height: 14px; margin-right: 2px; flex-shrink: 0; }
+#command-feedback.repeat-feedback { color: #ff7575; -unity-font-style: bold; }
+#studio.light #command-feedback.repeat-feedback { color: #b02525; }
+#top-bar #project-state.dirty { cursor: link; }
+#top-bar #project-state.dirty:hover { -unity-font-style: bold; }
+#properties #tool-options #mirror-line .reset-axis {
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: 25px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+}
+#mirror-line Image { width: 15px; height: 15px; --unity-image-tint-color: var(--glyph); }
+#mirror-line Toggle { min-width: 0; flex-shrink: 1; }
+#properties #tool-options #mirror-line .option-button { font-size: 11px; }
+#settings-dialog #settings-notice { min-width: 0; flex-basis: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#settings-dialog .dialog-actions Button { flex-shrink: 0; }
+#properties #mirror-status { color: #ffbb73; font-size: 11px; margin: 1px 4px 5px; -unity-text-align: middle-right; }
+#properties #mirror-status.ready { color: #72d6a9; }
+#studio-menu Button:disabled { opacity: 0.4; }
+
+#properties #sort-handle, #properties .layer-lock {
+    width: 24px;
+    height: 28px;
+    flex-shrink: 0;
+    justify-content: center;
+    align-items: center;
+    border-radius: 3px;
+}
+
+#properties .layer-lock {
+    padding: 7px 5px;
+}
+
+#properties #sort-handle {
+    cursor: resize-vertical;
+}
+
+#properties #sort-handle Image {
+    width: 16px;
+    height: 16px;
+    --unity-image-tint-color: var(--glyph);
+    opacity: 0.72;
+}
+
+#properties #sort-handle:hover, #properties #sort-handle.dragging {
+    background-color: var(--canvas);
+}
+
+#properties #sort-handle:hover Image, #properties #sort-handle.dragging Image {
+    opacity: 1;
+}
+
+#properties .muted .layer-item {
+    opacity: 0.45;
+}
+
+#properties .thumbnail {
+    width: 34px;
+    height: 28px;
+    flex-shrink: 0;
+    margin: 0 4px;
+    border-radius: 2px;
+    color: var(--glyph);
+    background-color: var(--canvas);
+}
+
+#properties .base-color {
+    background-color: #839ab3;
+}
+
+#properties .empty-layer {
+    border-width: 1px;
+    border-color: var(--hover);
+}
+
+#properties .panel-action {
+    height: 27px;
+    flex-shrink: 0;
+    margin: 6px;
+    border-width: 1px;
+    border-color: var(--frame);
+    background-color: var(--bar);
+}
+
+#layer-actions {
+    flex-direction: row;
+    flex-shrink: 0;
+    padding: 6px 4px;
+}
+
+#properties #layer-actions Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 0 2px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+#layer-actions Image {
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
+    --unity-image-tint-color: var(--glyph);
+}
+
+#asset-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: space-between;
+    padding: 5px;
+    flex-grow: 1;
+}
+
+#properties .asset-tile {
+    width: 48%;
+    height: 74px;
+    margin: 3px 0;
+    align-items: center;
+    justify-content: center;
+    border-width: 1px;
+    border-color: var(--frame);
+    background-color: var(--canvas);
+}
+
+#properties .asset-tile Label {
+    max-width: 95%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#properties .asset-tile .thumbnail {
+    width: 42px;
+    height: 42px;
+    background-color: transparent;
+}
+
+#properties .layer-row:hover, #properties .asset-tile:hover, #properties .icon-button:hover,
+#properties .panel-action:hover {
+    background-color: var(--hover);
+}
+
+#properties .layer-row.chosen, #properties .asset-tile.chosen {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+
+.studio-overlay {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.38);
+}
+
+.studio-dialog {
+    width: 446px;
+    max-width: 96%;
+    background-color: var(--panel);
+    border-color: var(--edge);
+    border-width: 1px;
+    border-radius: 6px;
+    overflow: hidden;
+    color: var(--glyph);
+}
+
+.studio-dialog Label {
+    margin: 0;
+    padding: 0;
+    color: var(--glyph);
+    font-size: 12px;
+    -unity-text-align: middle-left;
+}
+
+.dialog-header, .dialog-actions, .dialog-row, .dialog-options,
+#shortcut-groups, .shortcut-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.dialog-header {
+    height: 39px;
+    padding: 0 10px 0 17px;
+    background-color: var(--bar);
+    border-bottom-color: var(--frame);
+    border-bottom-width: 1px;
+}
+
+.studio-dialog .dialog-header Label {
+    flex-grow: 1;
+    font-size: 14px;
+    -unity-font-style: bold;
+}
+
+.dialog-body {
+    padding: 10px 16px 12px;
+}
+
+.dialog-row {
+    height: 35px;
+}
+
+.dialog-row > Label {
+    width: 77px;
+}
+
+.dialog-options {
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+.studio-dialog Button {
+    height: 26px;
+    background-image: none;
+    background-color: var(--bar);
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: var(--frame);
+    padding: 0 5px;
+    margin: 0 2px;
+    font-size: 12px;
+    color: var(--glyph);
+}
+
+.studio-dialog .dialog-header Button {
+    width: 26px;
+    font-size: 18px;
+    background-color: transparent;
+    border-color: transparent;
+}
+
+.dialog-options Button {
+    flex-basis: 0;
+    flex-grow: 1;
+}
+
+.studio-dialog Button:hover, .studio-dialog .dialog-header Button:hover {
+    background-color: var(--hover);
+}
+
+.studio-dialog Button.selected, .studio-dialog Button.primary {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+
+.studio-dialog Button.primary:hover, .studio-dialog Button:focus {
+    border-color: var(--glyph);
+}
+
+.studio-dialog #export-detail, .studio-dialog #export-dimensions {
+    margin-left: 79px;
+    font-size: 11px;
+    opacity: 0.8;
+    height: 20px;
+}
+
+#export-name {
+    flex-basis: 0;
+    flex-grow: 1;
+    height: 23px;
+    margin: 0 5px 0 2px;
+}
+
+.dialog-row > #file-suffix {
+    width: auto;
+    margin-right: 3px;
+}
+
+.dialog-actions {
+    height: 50px;
+    border-top-color: var(--frame);
+    border-top-width: 1px;
+    padding: 0 14px 0 17px;
+}
+
+.studio-dialog .dialog-actions Label {
+    flex-grow: 1;
+    opacity: 0.8;
+    font-size: 11px;
+}
+
+.dialog-actions Button {
+    width: 80px;
+    margin-left: 6px;
+}
+
+.studio-dialog .settings-note {
+    margin: 3px 2px;
+    height: 20px;
+}
+
+#settings-dialog Button.bind-action {
+    margin-top: 6px;
+    flex-shrink: 0;
+}
+
+#settings-dialog Label.bind-hint {
+    white-space: normal;
+    height: auto;
+    min-height: 16px;
+    opacity: 0.84;
+    -unity-text-align: middle-center;
+}
+
+.studio-dialog .settings-preview {
+    margin: 9px 2px 5px;
+    height: 49px;
+    background-color: var(--canvas);
+    border-width: 1px;
+    border-color: var(--frame);
+    border-radius: 4px;
+    -unity-text-align: middle-center;
+}
+
+.studio-dialog #precision-hint {
+    opacity: 0.8;
+}
+
+#shortcut-groups {
+    height: 34px;
+}
+
+#reset-shortcuts {
+    margin-left: 10px;
+    width: 83px;
+}
+
+#shortcut-list {
+    height: 174px;
+    margin: 7px 2px 0;
+}
+
+.shortcut-row {
+    height: 29px;
+    justify-content: space-between;
+    padding: 0 6px;
+    border-top-width: 1px;
+    border-top-color: var(--frame);
+}
+
+.shortcut-row Button {
+    min-width: 152px;
+    height: 24px;
+    background-color: var(--canvas);
+    margin-right: 0;
+}
+
+.studio-dialog .product-name {
+    font-size: 15px;
+    -unity-font-style: bold;
+    margin-top: 6px;
+}
+
+#about-author {
+    margin-bottom: 11px;
+}
+
+#settings-dialog #sponsor-scroll {
+    flex-shrink: 1;
+    min-height: 48px;
+    background-color: var(--canvas);
+    border-radius: 4px;
+    padding: 4px;
+}
+#settings-dialog #sponsor-names {
+    white-space: normal;
+    -unity-text-align: middle-center;
+    padding: 5px 8px;
+    margin: 0;
+    font-size: 13px;
+    flex-shrink: 0;
+}
+#settings-dialog #sponsor-line {
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+    margin: 6px 0;
+}
+#sponsor-codes {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+#sponsor-codes Image {
+    margin: 0;
+    max-width: 100%;
+    --unity-image-tint-color: white;
+}
+
+#properties #asset-rename { min-width: 0; width: 95%; height: 21px; }
+#properties #text-value { height: 68px; margin: 2px 3px; white-space: normal; }
+#properties #text-font { margin: 2px 3px; min-width: 0; }
+#properties #text-font .unity-base-popup-field__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#settings-dialog { max-height: 96%; }
+#settings-dialog .dialog-header, #settings-dialog .dialog-actions, #settings-dialog .dialog-row { flex-shrink: 0; }
+#settings-dialog #settings-body { min-height: 0; flex-shrink: 1; }
+#settings-dialog #pack-actions { flex-shrink: 0; flex-grow: 0; flex-basis: 30px; }
+#settings-dialog .reference-row Label, #settings-dialog .dialog-row .folder-path {
+    flex-grow: 1; flex-basis: 0; flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+#settings-dialog #project-assets { min-height: 42px; height: 125px; flex-shrink: 1; }
+#settings-dialog #project-model, #settings-dialog #project-summary { height: 21px; flex-shrink: 0; margin: 0; }
+#settings-dialog #restore-shapes { margin-top: 12px; }
+#settings-dialog #image-auto, #settings-dialog #project-auto, #settings-dialog #use-explorer { height: 24px; margin-left: 5px; }

@@ -1,15 +1,7 @@
-# v3.0 beta — 3.0.0-beta.1
+适用于 Unity 2022.3。支持 UV 分层绘画、模型实时预览、局部边界扩展、镜像联动、素材盖印、文字和渐变。可保存分层工程并导出 PNG。
 
-本轮功能更新以 3.0 beta 预发布，便于与 2.x 版本区分。
+- **VCC / ALCOM**　添加或刷新 [LGC VRC Packages 合集](https://lgcchina.github.io/LGC-VRC-Packages/)，在项目中安装或更新「LGC网格UV绘画工具」。
+- **手动安装**　将下方以 `com.lgcchina.mesh-uv-painter-` 开头的 ZIP 解压至 `Packages/com.lgcchina.mesh-uv-painter/`。升级前先保存工程，完整替换旧包。
+- **打开工具**　等待 Unity 编译完成后，选择 **LGC → LGC网格UV绘画工具**。
 
-- 绘制、盖印、框选/渐变、UV 边界按 Tab 分区，输出始终显示。
-- 实时盖印、多色标渐变、选框内容移动/旋转/缩放，以及统一填充与增强擦除。
-- UV 孤岛/三角面选择、隐藏和编辑保护、独立对称卡片与镜像已有内容。
-- 实际绘制清晰度、导出分辨率、固定画笔尺寸、可选右键操作。
-- 修复实时预览撤回材质、盖印拖动和界面压缩、更新日志滚动等问题。
-
-安装：VCC/ALCOM 使用 LGC VRC Packages 包源选择 3.0.0-beta.1；如果未显示，请启用预发布包。也可以下载 ZIP，将包根文件解压到 Packages/com.lgcchina.mesh-uv-painter；unitypackage 用户按 Unity 导入提示安装。不要同时在 Assets 与 Packages 安装两份。
-
-更新前先导出未保存绘制，保留已有 .meta。Unity 2022.3 编译后重新打开窗口，应显示 v3.0 beta。包内 README/CHANGELOG 保留完整功能说明和历史验证记录。
-
-验证：发布源使用 Unity 2022.3.22f1 编译器编译通过；包文件完整性和已有 GUID 核对通过。
+[使用说明与已知限制](https://github.com/LgcChina/MeshUVPainter#readme)

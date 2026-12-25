@@ -2,178 +2,104 @@
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// LGC - Mesh UV Overlay Drawer (v2.7.0)
-/// 修复版：正确处理坐标空间
-/// </summary>
-internal static class LgcMeshUVOverlayDrawer
+// 每个画布持有独立的归一化坐标和线段索引。平移、缩放和改变线条颜色只更新绘制状态。
+internal sealed class LgcMeshUVOverlayDrawer
 {
-    // ★ 缓存数据结构
-    private class UVOverlayCache
+    private readonly Vector3[] points;
+    private int[] activeFaces, referenceFaces, pickedFaces;
+    private int[] activeLines, referenceLines, pickedLines;
+
+    public LgcMeshUVOverlayDrawer(Vector2[] uv)
     {
-        public Mesh cachedMesh;
-        public Rect cachedViewRect;
-        public Rect cachedPreviewRect;
-        public int[] cachedActiveTriangles;
-        public int[] cachedInactiveTriangles;
-        public Vector3[] activeLinePoints;    // 当前材质组
-        public Vector3[] inactiveLinePoints;  // 全部子网格模式下弱化显示
-        public bool valid = false;
+        points = new Vector3[uv.Length];
+        for (int i = 0; i < uv.Length; ++i)
+            points[i] = new Vector3(uv[i].x, 1f - uv[i].y);
     }
 
-    private static UVOverlayCache cache = new UVOverlayCache();
-
-    public static void DrawUVOverlay(
-        Rect previewRect,
-        Rect viewRect,
-        Mesh mesh,
-        int[] activeTriangles,
-        int[] inactiveTriangles,
-        Color lineColor,
-        float alpha)
+    // 绑定时已验证三角面。切换材质、隐藏和框选会替换索引数组，视图操作复用原数组。
+    private static void SetLines(int[] faces, ref int[] source, ref int[] lines)
     {
-        if (mesh == null) return;
-
-        var uvs = mesh.uv;
-
-        if (uvs == null || uvs.Length == 0 ||
-            (activeTriangles == null || activeTriangles.Length == 0) &&
-            (inactiveTriangles == null || inactiveTriangles.Length == 0))
+        if (ReferenceEquals(source, faces)) return;
+        if (faces == null || faces.Length == 0)
+        {
+            lines = null;
+            source = faces;
             return;
-
-        // ★ 检查缓存是否有效
-        bool cacheValid = cache.valid &&
-                         cache.cachedMesh == mesh &&
-                         RectEquals(cache.cachedViewRect, viewRect) &&
-                         RectEquals(cache.cachedPreviewRect, previewRect) &&
-                         object.ReferenceEquals(cache.cachedActiveTriangles, activeTriangles) &&
-                         object.ReferenceEquals(cache.cachedInactiveTriangles, inactiveTriangles);
-
-        // ★ 如果缓存无效，重建
-        if (!cacheValid)
-        {
-            RebuildCache(mesh, uvs, activeTriangles, inactiveTriangles, previewRect, viewRect);
         }
-
-        // ★ 用 Handles.DrawLines 批量绘制
-        DrawCachedLines(previewRect, lineColor, alpha);
+        var result = new int[checked(faces.Length * 2)];
+        for (int i = 0, p = 0; i < faces.Length; i += 3)
+        {
+            int a = faces[i], b = faces[i + 1], c = faces[i + 2];
+            result[p++] = a; result[p++] = b;
+            result[p++] = b; result[p++] = c;
+            result[p++] = c; result[p++] = a;
+        }
+        lines = result;
+        source = faces;
     }
 
-    /// <summary>
-    /// 重建坐标缓存
-    /// </summary>
-    private static void RebuildCache(Mesh mesh, Vector2[] uvs,
-                                     int[] activeTriangles,
-                                     int[] inactiveTriangles,
-                                     Rect previewRect, Rect viewRect)
+    public void SetTriangles(int[] active, int[] reference, int[] picked)
     {
-        float w = previewRect.width;
-        float h = previewRect.height;
-
-        Vector3[] points = new Vector3[uvs.Length];
-        bool[] pointReady = new bool[uvs.Length];
-
-        Vector3 GetPoint(int vertexIndex)
+        SetLines(active, ref activeFaces, ref activeLines);
+        SetLines(reference, ref referenceFaces, ref referenceLines);
+        if (picked != null && ReferenceEquals(active, picked))
         {
-            if (!pointReady[vertexIndex])
-            {
-                Vector2 uv = uvs[vertexIndex];
-                float nx = (uv.x - viewRect.xMin) / Mathf.Max(1e-6f, viewRect.width);
-                float ny = (uv.y - viewRect.yMin) / Mathf.Max(1e-6f, viewRect.height);
-                points[vertexIndex] = new Vector3(nx * w, (1f - ny) * h, 0f);
-                pointReady[vertexIndex] = true;
-            }
-            return points[vertexIndex];
+            pickedFaces = picked;
+            pickedLines = activeLines;
         }
-
-        Vector3[] BuildLines(int[] tris)
-        {
-            if (tris == null || tris.Length < 3) return System.Array.Empty<Vector3>();
-            System.Collections.Generic.List<Vector3> lineVertices =
-                new System.Collections.Generic.List<Vector3>((tris.Length / 3) * 6);
-
-            for (int i = 0; i + 2 < tris.Length; i += 3)
-            {
-                int i0 = tris[i];
-                int i1 = tris[i + 1];
-                int i2 = tris[i + 2];
-                if (i0 < 0 || i1 < 0 || i2 < 0 ||
-                    i0 >= uvs.Length || i1 >= uvs.Length || i2 >= uvs.Length)
-                    continue;
-
-                Vector3 p0 = GetPoint(i0);
-                Vector3 p1 = GetPoint(i1);
-                Vector3 p2 = GetPoint(i2);
-                lineVertices.Add(p0); lineVertices.Add(p1);
-                lineVertices.Add(p1); lineVertices.Add(p2);
-                lineVertices.Add(p2); lineVertices.Add(p0);
-            }
-            return lineVertices.ToArray();
-        }
-
-        // ★ 更新缓存
-        cache.cachedMesh = mesh;
-        cache.cachedViewRect = viewRect;
-        cache.cachedPreviewRect = previewRect;
-        cache.cachedActiveTriangles = activeTriangles;
-        cache.cachedInactiveTriangles = inactiveTriangles;
-        cache.activeLinePoints = BuildLines(activeTriangles);
-        cache.inactiveLinePoints = BuildLines(inactiveTriangles);
-        cache.valid = true;
+        else SetLines(picked, ref pickedFaces, ref pickedLines);
     }
 
-    /// <summary>
-    /// 用 Handles.DrawLines 批量绘制（关键修复：不要重复添加previewRect偏移）
-    /// </summary>
-    private static void DrawCachedLines(Rect previewRect, Color lineColor, float alpha)
+    public void Draw(Rect area, Color color, float alpha, Vector3[] boundary)
     {
-        if (!cache.valid)
-            return;
-
+        if (area.width <= 0 || area.height <= 0 ||
+            (activeLines == null && referenceLines == null && pickedLines == null && boundary == null)) return;
+        var previousMatrix = Handles.matrix;
+        var previousColor = Handles.color;
         Handles.BeginGUI();
-        GUI.BeginClip(previewRect);
-
-        // GUI.BeginClip已经做了坐标系变换，坐标原点现在是previewRect的左上角
-        if (cache.inactiveLinePoints != null && cache.inactiveLinePoints.Length > 0)
+        try
         {
-            Color inactive = lineColor;
-            inactive.a = Mathf.Clamp01(alpha) * 0.22f;
-            Handles.color = inactive;
-            Handles.DrawLines(cache.inactiveLinePoints);
+            GUI.BeginClip(area);
+            try
+            {
+                // BeginClip 已将原点移至画布左上角，矩阵仅负责缩放。
+                Handles.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(area.width, area.height, 1));
+                float opacity = Mathf.Clamp01(alpha);
+                if (referenceLines != null && opacity > 0)
+                {
+                    color.a = opacity * .22f;
+                    Handles.color = color;
+                    Handles.DrawLines(points, referenceLines);
+                }
+                if (activeLines != null && opacity > 0)
+                {
+                    color.a = opacity;
+                    Handles.color = color;
+                    Handles.DrawLines(points, activeLines);
+                }
+                if (pickedLines != null)
+                {
+                    var matrix = Handles.matrix;
+                    Handles.color = new Color(.10f, 1f, .31f, .96f);
+                    Handles.DrawLines(points, pickedLines);
+                    Handles.matrix = Matrix4x4.Translate(new Vector3(.65f, .65f)) * matrix;
+                    Handles.DrawLines(points, pickedLines);
+                    Handles.matrix = matrix;
+                }
+                if (boundary != null && boundary.Length > 0)
+                {
+                    Handles.color = new Color(0, .72f, 1f, .95f);
+                    Handles.DrawLines(boundary);
+                }
+            }
+            finally { GUI.EndClip(); }
         }
-
-        if (cache.activeLinePoints != null && cache.activeLinePoints.Length > 0)
+        finally
         {
-            Handles.color = new Color(lineColor.r, lineColor.g, lineColor.b, Mathf.Clamp01(alpha));
-            Handles.DrawLines(cache.activeLinePoints);
+            Handles.matrix = previousMatrix;
+            Handles.color = previousColor;
+            Handles.EndGUI();
         }
-
-        GUI.EndClip();
-        Handles.EndGUI();
-    }
-
-    /// <summary>
-    /// Rect 相等性检查
-    /// </summary>
-    private static bool RectEquals(Rect a, Rect b)
-    {
-        return Mathf.Abs(a.x - b.x) < 0.001f &&
-               Mathf.Abs(a.y - b.y) < 0.001f &&
-               Mathf.Abs(a.width - b.width) < 0.001f &&
-               Mathf.Abs(a.height - b.height) < 0.001f;
-    }
-
-    /// <summary>
-    /// 手动清理缓存
-    /// </summary>
-    public static void ClearCache()
-    {
-        cache.valid = false;
-        cache.cachedMesh = null;
-        cache.cachedActiveTriangles = null;
-        cache.cachedInactiveTriangles = null;
-        cache.activeLinePoints = null;
-        cache.inactiveLinePoints = null;
     }
 }
 #endif

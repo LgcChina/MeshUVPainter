@@ -1,9 +1,9 @@
 {
   "name": "com.lgcchina.mesh-uv-painter",
   "displayName": "LGC网格UV绘画工具",
-  "version": "3.0.0-beta.1",
+  "version": "3.2.0",
   "unity": "2022.3",
-  "description": "LGC网格UV绘画工具 - VRChat基于Unity编辑器，基于网格Mesh UV进行颜色绘制的工具，多语言切换",
+  "description": "Unity 编辑器网格 UV 贴图绘画工具，支持分层绘制、选区变换、对称、文字、盖印、渐变、场景预览及分层工程存档。",
   "author": {
     "name": "LgcChina",
     "url": "https://github.com/LgcChina"
