@@ -222,7 +222,7 @@ internal sealed partial class LgcStudioCanvas
     private void DrawGradient(Rect area)
     {
         if (tool() != "渐变" || !doc.Editable || (!gradientPending && !gradientDragging)) return;
-        Vector2 Point(Vector2 pos) => area.position + new Vector2(pos.x, doc.Height - pos.y) * Ratio;
+        Vector2 Point(Vector2 pos) => ScreenPoint(area.position + new Vector2(pos.x, doc.Height - pos.y) * Ratio);
         void Direction(Vector2 a, Vector2 b)
         {
             var start = Point(a);

@@ -24,6 +24,21 @@ internal sealed class LgcStudioTarget
     public bool Multiple => Shared || different.Length != 0;
     public bool TextureConflict { get; private set; }
     public int[] Active => CurrentOnly ? single : shared;
+    // 在失联重绑后校验拓扑与 UV，而不是依赖重载后可能变化的实例 ID。
+    public int LayoutKey()
+    {
+        unchecked
+        {
+            int hash = 17;
+            foreach (int i in Active) hash = 31 * hash + i;
+            foreach (var p in UV)
+            {
+                hash = 31 * hash + p.x.GetHashCode();
+                hash = 31 * hash + p.y.GetHashCode();
+            }
+            return hash;
+        }
+    }
     public int[] Other => CurrentOnly ? null : different;
     public string Label => Renderer.name + "  /  " + Slot + " · " + Material.name;
     private sealed class PreviewSlot

@@ -28,28 +28,12 @@ internal sealed partial class LgcStudioDocument
         return value;
     }
 
-    private static void WriteEffects(BinaryWriter writer, Layer layer, byte[] block)
+    // Gradient 是 Unity 原生对象。主线程先把色标等小块数据编码好，再交给压缩线程。
+    private static byte[] RampHeader(Ramp ramp)
     {
-        var stamp = layer.Art;
-        writer.Write(stamp != null);
-        if (stamp != null)
-        {
-            writer.Write(stamp.Width);
-            writer.Write(stamp.Height);
-            WritePoint(writer, stamp.Center);
-            WritePoint(writer, stamp.Size);
-            WritePoint(writer, stamp.Axis);
-            WritePoint(writer, stamp.Normal);
-            writer.Write(stamp.Angle);
-            writer.Write(stamp.FlipX);
-            writer.Write(stamp.FlipY);
-            writer.Write(stamp.Mirror);
-            writer.Write(stamp.ReflectImage);
-            Transfer(writer.BaseStream, stamp.Image, block, false);
-        }
-        var ramp = layer.Gradient;
-        writer.Write(ramp != null);
-        if (ramp == null) return;
+        if (ramp == null) return null;
+        using var data = new MemoryStream();
+        using var writer = new BinaryWriter(data);
         WritePoint(writer, ramp.Start);
         WritePoint(writer, ramp.End);
         WritePoint(writer, ramp.Axis);
@@ -75,6 +59,32 @@ internal sealed partial class LgcStudioDocument
             writer.Write(key.alpha);
             writer.Write(key.time);
         }
+        return data.ToArray();
+    }
+
+    private static void WriteEffects(BinaryWriter writer, Layer layer, byte[] block, byte[] header)
+    {
+        var stamp = layer.Art;
+        writer.Write(stamp != null);
+        if (stamp != null)
+        {
+            writer.Write(stamp.Width);
+            writer.Write(stamp.Height);
+            WritePoint(writer, stamp.Center);
+            WritePoint(writer, stamp.Size);
+            WritePoint(writer, stamp.Axis);
+            WritePoint(writer, stamp.Normal);
+            writer.Write(stamp.Angle);
+            writer.Write(stamp.FlipX);
+            writer.Write(stamp.FlipY);
+            writer.Write(stamp.Mirror);
+            writer.Write(stamp.ReflectImage);
+            Transfer(writer.BaseStream, stamp.Image, block, false);
+        }
+        var ramp = layer.Gradient;
+        writer.Write(ramp != null);
+        if (ramp == null) return;
+        writer.Write(header);
         writer.Write(ramp.Coverage != null);
         if (ramp.Coverage != null) writer.Write(ramp.Coverage);
     }

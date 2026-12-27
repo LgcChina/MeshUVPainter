@@ -133,7 +133,7 @@ internal sealed partial class LgcStudioDocument
         }
         var resized = new LgcStudioDocument(width, height, Name, next.Layers[next.Layers.Count - 1].Pixels)
         {
-            state = next, Path = Path, Link = Link, sources = sources
+            state = next, Path = Path, Link = Link, sources = sources, fileBytes = fileBytes, fileTime = fileTime
         };
         resized.Refresh();
         return resized;

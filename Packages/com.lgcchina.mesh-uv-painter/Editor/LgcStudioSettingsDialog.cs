@@ -15,10 +15,10 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
         "File     Settings          Brush     Eraser     Fill          Export Texture"
     };
     private static readonly string[] Commands =
-        { "选择", "选区", "画笔", "橡皮", "填充", "渐变", "撤销", "重做", "减小画笔", "增大画笔", "显示或隐藏当前图层", "聚焦选择 / 重置视图" };
+        { "选择", "选区", "画笔", "橡皮", "填充", "渐变", "撤销", "重做", "减小画笔", "增大画笔", "显示或隐藏当前图层", "聚焦选择 / 重置视图", "按住拖动旋转视图", "水平翻转视图" };
     private static readonly string Modifier = Application.platform == RuntimePlatform.OSXEditor ? "Cmd" : "Ctrl";
     private static readonly string[] Defaults =
-        { "V", "M", "B", "E", "G", "Shift + G", Modifier + " + Z", Modifier + " + Y", "[", "]", "H", "F" };
+        { "V", "M", "B", "E", "G", "Shift + G", Modifier + " + Z", Modifier + " + Y", "[", "]", "H", "F", "R", "X" };
     private readonly string scriptPath;
     private int precision;
     private const string BrushModeKey = "LGC.UVStudio.BrushTextureSize", EraserModeKey = "LGC.UVStudio.EraserTextureSize";
@@ -44,7 +44,7 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
     protected override void OnClosing()
     {
         StopSponsorRequest();
-        if (body.Q("bind-slot") != null) body.Clear();
+        if (body.Q("bind-slot") != null || body.Q("project-size") != null) body.Clear();
     }
 
     private void PrepareDialog()
@@ -71,6 +71,7 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
             case "绘制精度": Precision(); break;
             case "工程信息": ProjectInfo(); break;
             case "杂项": Misc(); break;
+            case "自动保存": BackupSettings(); break;
             case "新建空白画布": NewCanvas(); break;
             case "关于作者": About(); break;
             case "赞助": Sponsor(); break;
@@ -143,7 +144,7 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
         notice.text = T(ShortcutHint);
         var categories = new VisualElement { name = "shortcut-groups" };
         body.Add(categories);
-        var list = new VisualElement { name = "shortcut-list" };
+        var list = new ScrollView(ScrollViewMode.Vertical) { name = "shortcut-list" };
         body.Add(list);
         int group = 0;
         int right = RightButton;
@@ -182,6 +183,7 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
             StopRecording();
             group = index;
             list.Clear();
+            list.scrollOffset = Vector2.zero;
             if (index == 2)
             {
                 notice.text = T("右键操作");
@@ -191,6 +193,17 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
                 Choices(mouse, "right-action", right, i => right = i, "无操作", "橡皮", "平移");
                 list.Add(mouse);
                 Gesture("画布删除 / 移出素材", "Delete");
+                Gesture("3D 前 / 右 / 俯视", "Num 1 / 3 / 7");
+                Gesture("3D 后 / 左 / 仰视", "Ctrl + Num 1 / 3 / 7");
+                Gesture("3D 旋转视角", "Num 2 / 4 / 6 / 8");
+                Gesture("3D 正交 / 对面 / 聚焦", "Num 5 / 9 / .");
+                Gesture("浮图锁轴拖动", "Shift + " + T("左键"));
+                Gesture("删除编辑中的投影层", "Delete");
+                Binding(12);
+                Binding(13);
+                Gesture("吸取合成颜色", "Alt + " + T("左键"));
+                Gesture("绘制直线", "Shift + " + T("左键"));
+                Gesture("图层多选 / 范围选择", Modifier + " / Shift");
                 Gesture("平移画布", "中键拖动");
                 Gesture("缩放画布", "滚轮");
                 Gesture("增加选区", "Shift + " + T("左键"));
@@ -199,7 +212,7 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
                 return;
             }
             notice.text = T(ShortcutHint);
-            int end = index == 0 ? 6 : Commands.Length;
+            int end = index == 0 ? 6 : 12;
             for (int i = index == 0 ? 0 : 6; i < end; ++i) Binding(i);
             if (index == 1) Gesture("微移选中内容", "方向键 / Shift 加速");
         }
@@ -255,7 +268,10 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
             key == KeyCode.RightControl || key == KeyCode.LeftCommand || key == KeyCode.RightCommand)
             return true;
         string binding = BindingOf(evt);
-        if (key == KeyCode.Return || key == KeyCode.KeypadEnter || key == KeyCode.Delete ||
+        if (!evt.shiftKey && !evt.altKey && !evt.commandKey &&
+                (evt.ctrlKey ? key==KeyCode.Keypad1 || key==KeyCode.Keypad3 || key==KeyCode.Keypad7 :
+                    key>=KeyCode.Keypad1 && key<=KeyCode.KeypadPeriod) ||
+            key == KeyCode.Return || key == KeyCode.KeypadEnter || key == KeyCode.Delete ||
             (!evt.ctrlKey && !evt.commandKey && !evt.altKey && (key == KeyCode.LeftArrow || key == KeyCode.RightArrow ||
                 key == KeyCode.UpArrow || key == KeyCode.DownArrow)) ||
             ((evt.commandKey || evt.ctrlKey) && (key == KeyCode.T || key == KeyCode.S || key == KeyCode.A ||
@@ -286,7 +302,7 @@ internal sealed partial class LgcStudioSettingsDialog : LgcStudioDialog
         links.AddToClassList("dialog-options");
         void Link(string label, string url)
         {
-            links.Add(new Button(() => Application.OpenURL(url)) { name = label, text = T(label), tooltip = url });
+            links.Add(new Button(() => Application.OpenURL(url)) { name = label, text = T(label), tooltip = T("在浏览器中打开") + " · " + url });
         }
         Link("工具仓库", "https://github.com/LgcChina/MeshUVPainter");
         Link("VRC 工具合集", "https://github.com/LgcChina/LGC-VRC-Packages");

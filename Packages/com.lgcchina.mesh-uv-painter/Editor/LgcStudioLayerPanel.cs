@@ -41,7 +41,7 @@ internal sealed partial class LgcStudioPanels
     private void EffectIcons(Button item, LgcStudioDocument.Layer layer)
     {
         var group = item.Q("layer-effects");
-        int flags = (layer.Art == null ? 0 : layer.Art.IsText ? 1 : 2) | (layer.Gradient != null ? 4 : 0) | (layer.Linked ? 8 : 0);
+        int flags = (layer.Art == null ? 0 : (layer.Art.IsText ? 1 : 2) | (layer.Art.Projection != null ? 16 : 0)) | (layer.Gradient != null ? 4 : 0) | (layer.Linked ? 8 : 0);
         if (group != null && (int)group.userData == flags) return;
         group?.RemoveFromHierarchy();
         if (flags == 0) return;
@@ -54,6 +54,7 @@ internal sealed partial class LgcStudioPanels
         }
         if ((flags & 1) != 0) Mark("文本输入", "可编辑文字", new Color(.91f,.72f,1));
         if ((flags & 2) != 0) Mark("盖印", "可编辑盖印", new Color(1,.72f,.36f));
+        if ((flags & 16) != 0) group.Add(new Label("3D") { name="projection-badge", tooltip=T("可编辑投影"), pickingMode=PickingMode.Ignore });
         if ((flags & 4) != 0) Mark("渐变", "渐变待应用", new Color(.33f,.78f,1));
         if ((flags & 8) != 0) Mark("镜像", "对称联动", new Color(.37f,.94f,.69f));
         item.Add(group);

@@ -134,8 +134,9 @@ public sealed partial class LgcUVPainterStudioWindow
         {
             canvas.FinishOperation();
             var mask = canvas.ResampleSelection(size.x, size.y);
+            WaitForMain();
             var resized = doc.Resized(size.x, size.y);
-            Replace(resized, model, target);
+            SwitchDocument(resized, model, target, true);
             canvas.RestoreSelection(mask);
             return true;
         }

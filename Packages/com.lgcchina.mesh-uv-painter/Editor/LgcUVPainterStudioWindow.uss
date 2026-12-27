@@ -307,7 +307,7 @@
     opacity: 0.8;
 }
 
-#tool-options .option-row, #tool-options .number-head, #blend-row, .studio-number {
+#tool-options .option-row, #properties .number-head, #blend-row, .studio-number {
     flex-direction: row;
     align-items: center;
     height: 28px;
@@ -528,7 +528,7 @@
     border-color: var(--accent);
 }
 
-#paint-surface {
+#paint-picture, #paint-surface {
     position: absolute;
     left: 0;
     right: 0;
@@ -684,6 +684,7 @@
     background-color: var(--bar);
 }
 #asset-ink, #asset-commands { flex-direction: row; align-items: center; height: 28px; flex-shrink: 0; }
+#asset-commands { margin: 2px 7px 4px 7px; }
 #asset-ink ColorField { min-width: 0; flex-grow: 1; margin-left: 8px; }
 #properties #asset-controls Label { font-size: 11px; }
 #properties #asset-commands Button {
@@ -699,7 +700,10 @@
 }
 #properties #asset-commands Button:hover { background-color: var(--hover); }
 #properties #asset-commands #asset-create { border-color: var(--accent); }
-#asset-list { flex-grow: 1; flex-basis: 0; min-height: 0; }
+#library { flex-basis: 0; }
+#asset-list { flex-grow: 1; flex-shrink: 0; flex-basis: 96px; min-height: 96px; }
+#properties #project-actions { margin: 2px 7px 4px 7px; }
+#properties #asset-settings #projection-options Toggle { flex-shrink: 0; min-height: 20px; }
 #properties #add-asset { margin: 2px; height: 25px; flex-shrink: 0; }
 
 #settings-dialog .dialog-row > TextField, #settings-dialog .dialog-row > IntegerField,
@@ -894,7 +898,11 @@
 
 #properties #layer-blend {
     flex-direction: row;
-    height: 22px;
+    flex-basis: 0;
+    min-width: 0;
+    height: 26px;
+    margin-top: 0;
+    margin-bottom: 0;
     align-items: center;
     flex-grow: 1;
     padding: 0 5px;
@@ -906,9 +914,13 @@
 
 #properties #layer-blend Label {
     flex-grow: 1;
+    height: 22px;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
 }
-
+#properties #blend-row > Label { height: 24px; }
 #properties #layer-blend Image {
+    flex-shrink: 0;
     width: 12px;
     height: 12px;
 }
@@ -944,9 +956,16 @@
     background-color: var(--bar);
 }
 
+#properties #canvas-backdrop .icon-button { padding: 0; margin: 0 3px; min-width: 24px; }
+#properties #canvas-backdrop .icon-button Image { flex-shrink: 0; }
+#properties #projection-badge {
+    min-width: 24px; height: 16px; margin-right: 2px; padding: 0 3px;
+    font-size: 10px; -unity-font-style: bold; -unity-text-align: middle-center;
+    color: rgb(209, 243, 255); background-color: rgb(37, 89, 122); border-radius: 3px;
+}
 #properties #backdrop-color {
-    width: 34px;
-    min-width: 30px;
+    width: 64px;
+    min-width: 48px;
     margin: 0 6px 0 2px;
 }
 
@@ -1128,6 +1147,11 @@
     background-color: var(--hover);
 }
 
+#properties .layer-row.primary-layer {
+    border-left-width: 3px;
+    border-left-color: var(--accent);
+}
+
 #properties .layer-row.chosen, #properties .asset-tile.chosen {
     background-color: var(--selected);
     border-color: var(--accent);
@@ -1245,6 +1269,23 @@
     height: 20px;
 }
 
+#terms-dialog { width: 536px; max-height: 94%; }
+#terms-header, #terms-actions { flex-shrink: 0; }
+#terms-language { width: 106px; }
+#terms-scroll { min-height: 0; flex-shrink: 1; margin: 4px 0 16px 0; }
+#terms-scroll Label { margin: 0 18px 0 18px; white-space: normal; flex-shrink: 0; font-size: 13px; }
+#terms-scroll Label.terms-paragraph { margin-top: 10px; margin-bottom: 3px; }
+#terms-actions Button { width: auto; min-width: 88px; padding: 0 10px; flex-shrink: 0; }
+#export-dialog { max-height: 96%; width: 488px; }
+#export-dialog .dialog-header, #export-dialog .dialog-actions, #export-body { flex-shrink: 0; }
+#export-scroll { min-height: 0; flex-shrink: 1; }
+#export-dialog #export-path, #export-dialog #export-notice {
+    min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 11px;
+}
+#export-dialog #export-path { margin-top: 3px; -unity-text-align: middle-right; height: 18px; opacity: .85; }
+#export-dialog #export-path.replacing { color: rgb(240, 169, 76); }
+#export-dialog .dialog-actions Button { flex-shrink: 0; width: auto; min-width: 80px; }
+#export-dialog #export-notice { flex-basis: 0; }
 #export-name {
     flex-basis: 0;
     flex-grow: 1;
@@ -1322,6 +1363,7 @@
 }
 
 .shortcut-row {
+    flex-shrink: 0;
     height: 29px;
     justify-content: space-between;
     padding: 0 6px;
@@ -1386,6 +1428,10 @@
 #settings-dialog { max-height: 96%; }
 #settings-dialog .dialog-header, #settings-dialog .dialog-actions, #settings-dialog .dialog-row { flex-shrink: 0; }
 #settings-dialog #settings-body { min-height: 0; flex-shrink: 1; }
+#settings-dialog #timers-scroll { min-height: 0; flex-shrink: 1; }
+#settings-dialog #timers-scroll .settings-note { flex-shrink: 0; }
+#settings-dialog #autosave-enabled, #settings-dialog #backup-enabled { -unity-font-style: bold; height: 22px; }
+#settings-dialog #project-size { -unity-font-style: bold; height: 22px; }
 #settings-dialog #pack-actions { flex-shrink: 0; flex-grow: 0; flex-basis: 30px; }
 #settings-dialog .reference-row Label, #settings-dialog .dialog-row .folder-path {
     flex-grow: 1; flex-basis: 0; flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -1394,3 +1440,109 @@
 #settings-dialog #project-model, #settings-dialog #project-summary { height: 21px; flex-shrink: 0; margin: 0; }
 #settings-dialog #restore-shapes { margin-top: 12px; }
 #settings-dialog #image-auto, #settings-dialog #project-auto, #settings-dialog #use-explorer { height: 24px; margin-left: 5px; }
+
+#model-view {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--canvas);
+    border-color: var(--edge);
+    border-width: 1px;
+    border-radius: 3px;
+}
+#model-view #view-compass {
+    position: absolute;
+    top: 7px;
+    right: 6px;
+    width: 102px;
+    height: 110px;
+}
+#view-compass Button {
+    position: absolute;
+    padding: 0;
+    margin: 0;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(8, 12, 18, 0.68);
+    border-radius: 4px;
+    color: #f2f4f7;
+    background-color: rgba(33, 36, 43, 0.88);
+    -unity-text-align: middle-center;
+    font-size: 11px;
+    height: 20px;
+}
+#view-compass .compass-axis {
+    width: 20px;
+    border-radius: 10px;
+    color: #18202a;
+    -unity-font-style: bold;
+}
+#view-compass .negative { font-size: 10px; -unity-font-style: normal; }
+#view-compass #view-cube {
+    top: 32px;
+    left: 40px;
+    width: 22px;
+    height: 22px;
+    background-color: transparent;
+    border-color: transparent;
+}
+#view-compass #view-mode { left: -4px; top: 88px; width: 50px; }
+#view-compass #view-directions { left: 48px; top: 88px; width: 58px; }
+#view-compass Button:hover, #view-compass #view-cube:hover, #view-compass Button.menu-open {
+    border-color: #ffffff;
+    background-color: #425570;
+}
+#view-compass #view-cube:hover { background-color: rgba(134, 201, 255, 0.4); }
+#model-view #flight-speed {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    margin: 0;
+    padding: 0 10px;
+    height: 28px;
+    min-width: 100px;
+    -unity-text-align: middle-center;
+    font-size: 13px;
+    color: #f5f7fb;
+    background-color: rgba(24, 27, 32, 0.91);
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.24);
+}
+#model-view #flight-speed.boosted {
+    color: #a6dcff;
+    border-color: #699dc4;
+}
+#hint-bar Button {
+    margin: 0;
+    padding: 0 7px;
+    height: 18px;
+    flex-shrink: 0;
+    border-radius: 2px;
+    border-width: 0;
+    color: var(--glyph);
+    background-color: var(--frame);
+    font-size: 11px;
+}
+#hint-bar #view-3d { margin-right: 8px; }
+#hint-bar Button:hover { background-color: var(--hover); }
+#hint-bar Button.selected { background-color: var(--selected); -unity-font-style: bold; }
+#project-actions, #projection-view-actions { flex-direction: row; height: 28px; flex-shrink: 0; }
+#properties #project-actions Button, #properties #projection-view-actions Button {
+    height: 24px;
+    flex-basis: 0;
+    flex-grow: 1;
+    min-width: 0;
+    margin: 2px;
+    border-width: 1px;
+    border-color: var(--edge);
+    background-color: var(--bar);
+    font-size: 11px;
+}
+#properties #project-actions #projection-apply {
+    background-color: var(--selected);
+    border-color: var(--accent);
+}
+#properties #project-actions Button:hover, #properties #projection-view-actions Button:hover { border-color: var(--accent); }
+#properties #projection-options #projection-tip { white-space: normal; height: auto; flex-shrink: 0; margin: 3px; opacity: .85; }

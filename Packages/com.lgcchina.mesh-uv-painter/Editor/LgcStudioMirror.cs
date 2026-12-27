@@ -90,10 +90,10 @@ internal sealed partial class LgcStudioCanvas
         Vector2 p = AxisHandle(0) - host.contentRect.position;
         Vector2 d = new Vector2(axisNormal.y, axisNormal.x) * area.size.magnitude;
         Handles.color = new Color(1f, .68f, .19f);
-        Handles.DrawDottedLine(p - d, p + d, 4);
+        Handles.DrawDottedLine(ScreenPoint(p - d), ScreenPoint(p + d), 4);
         if (!CanAdjustAxis) return;
         foreach (int sign in new[] { -1, 0, 1 })
-            Handles.DrawSolidDisc(AxisHandle(sign) - host.contentRect.position, Vector3.forward, sign == 0 ? 6 : 4);
+            Handles.DrawSolidDisc(ScreenPoint(AxisHandle(sign) - host.contentRect.position), Vector3.forward, sign == 0 ? 6 : 4);
     }
 
     public void SyncReflection()
@@ -109,6 +109,7 @@ internal sealed partial class LgcStudioCanvas
     {
         FinishOperation();
         if (!Writable() || !MirrorEnabled) return;
+        if (doc.Current.Art?.Projection != null) { bar.ShowFeedback(ProjectedLayerHint); return; }
         if (doc.Current.Gradient != null) { bar.ShowFeedback("请先应用或取消此图层的渐变"); return; }
         var axis = new Vector2(axisOrigin.x, doc.Height - axisOrigin.y);
         var normal = new Vector2(axisNormal.x, -axisNormal.y);

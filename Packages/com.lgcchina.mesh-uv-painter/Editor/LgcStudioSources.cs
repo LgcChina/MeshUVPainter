@@ -18,6 +18,8 @@ internal sealed partial class LgcStudioDocument
         public Dictionary<string, byte[]> Assets = new Dictionary<string, byte[]>();
     }
     private Sources sources = new Sources();
+    public long PackedSize => state.Base.Main?.LongLength ?? 0;
+    public long PackedAssetSize(string path) => sources.Assets.TryGetValue(path, out var data) ? data.LongLength : 0;
     public bool PackedBase => state.Base.Main != null;
     public string MainName => state.Base.MainName;
     public bool IsPacked(string path) => sources.Assets.ContainsKey(path);
@@ -100,26 +102,25 @@ internal sealed partial class LgcStudioDocument
     public void ExtractFile(string id, string path)
     {
         var data = id == null ? state.Base.Main : sources.Assets[id];
-        WriteFile(path, stream => stream.Write(data,0,data.Length));
+        // 提取的可能是旧快照，不能回写同名的原图。提交时也使用仅新建，防止写入期间发生重名。
+        if (File.Exists(path)) throw new IOException(T("文件已存在，请另选名称提取原图"));
+        CommitFile(path, stream => stream.Write(data,0,data.Length), false);
     }
-    private void WriteSources(BinaryWriter writer)
+    private static void WriteSources(BinaryWriter writer, string name, byte[] main, Dictionary<string, byte[]> assets)
     {
-        writer.Write(PackedBase);
-        if (PackedBase)
+        writer.Write(main != null);
+        if (main != null)
         {
-            WriteText(writer, state.Base.MainName);
-            writer.Write(state.Base.Main.Length);
-            writer.Write(state.Base.Main);
+            WriteText(writer, name);
+            writer.Write(main.Length);
+            writer.Write(main);
         }
-        var used = new List<string>();
-        foreach (var path in AssetPaths()) if (IsPacked(path)) used.Add(path);
-        writer.Write(used.Count);
-        foreach (string path in used)
+        writer.Write(assets.Count);
+        foreach (var item in assets)
         {
-            WriteText(writer,path);
-            var bytes = sources.Assets[path];
-            writer.Write(bytes.Length);
-            writer.Write(bytes);
+            WriteText(writer, item.Key);
+            writer.Write(item.Value.Length);
+            writer.Write(item.Value);
         }
     }
 
@@ -151,6 +152,30 @@ internal sealed partial class LgcStudioDocument
             writer.Write((byte)art.Tint); writer.Write((byte)art.Alpha);
             writer.Write(art.Ink.r); writer.Write(art.Ink.g); writer.Write(art.Ink.b); writer.Write(art.Ink.a);
             WriteText(writer, art.Text ?? ""); WriteText(writer,art.FontName ?? ""); writer.Write(art.FontSize);
+            if (version >= 6)
+            {
+                var p = art.Projection;
+                writer.Write(p != null);
+                if (p != null)
+                {
+                    writer.Write(p.Slot); writer.Write(p.CurrentOnly); writer.Write(p.VertexCount); writer.Write(p.Layout);
+                    writer.Write(p.Eye.x); writer.Write(p.Eye.y); writer.Write(p.Eye.z);
+                    writer.Write(p.Anchor.x); writer.Write(p.Anchor.y); writer.Write(p.Anchor.z);
+                    writer.Write(p.Rotation.x); writer.Write(p.Rotation.y); writer.Write(p.Rotation.z); writer.Write(p.Rotation.w);
+                    writer.Write(p.Span);
+                    if (version >= 7) writer.Write(p.OrthoSize);
+                    if (version >= 8)
+                    {
+                        writer.Write(p.Curved);
+                        if (p.Curved) { writer.Write(p.SeedA); writer.Write(p.SeedB); writer.Write(p.SeedC); }
+                    }
+                    if (version >= 9)
+                    {
+                        writer.Write(p.Bilateral); writer.Write((byte)p.WrapAngle);
+                        writer.Write((byte)p.Conform); writer.Write((byte)p.WidthPercent);
+                    }
+                }
+            }
         }
         writer.Write(layer.Pair != null);
         if (layer.Pair != null)
@@ -175,6 +200,35 @@ internal sealed partial class LgcStudioDocument
             art.Tint = reader.ReadByte(); art.Alpha = reader.ReadByte();
             art.Ink = new Color32(reader.ReadByte(),reader.ReadByte(),reader.ReadByte(),reader.ReadByte());
             art.Text = ReadText(reader); art.FontName = ReadText(reader); art.FontSize = reader.ReadInt32();
+            if (version >= 6 && reader.ReadBoolean())
+            {
+                var p = art.Projection = new ProjectionPose
+                {
+                    Slot = reader.ReadInt32(), CurrentOnly = reader.ReadBoolean(), VertexCount = reader.ReadInt32(), Layout = reader.ReadInt32(),
+                    Eye = new Vector3(ReadNumber(reader, 110),ReadNumber(reader, 110),ReadNumber(reader, 110)),
+                    Anchor = new Vector3(ReadNumber(reader, 1),ReadNumber(reader, 1),ReadNumber(reader, 1)),
+                    Rotation = new Quaternion(ReadNumber(reader, 1.01f),ReadNumber(reader, 1.01f),ReadNumber(reader, 1.01f),ReadNumber(reader, 1.01f)),
+                    Span = ReadNumber(reader, 8),
+                    OrthoSize = version >= 7 ? ReadNumber(reader, 25) : 0
+                };
+                if (version >= 8 && reader.ReadBoolean())
+                {
+                    p.Curved = true;
+                    p.SeedA = reader.ReadInt32(); p.SeedB = reader.ReadInt32(); p.SeedC = reader.ReadInt32();
+                    if ((uint)p.SeedA >= p.VertexCount || (uint)p.SeedB >= p.VertexCount || (uint)p.SeedC >= p.VertexCount)
+                        throw new InvalidDataException("图层信息异常");
+                }
+                if (version >= 9)
+                {
+                    p.Bilateral=reader.ReadBoolean(); p.WrapAngle=reader.ReadByte();
+                    p.Conform=reader.ReadByte(); p.WidthPercent=reader.ReadByte();
+                    if (p.WrapAngle<1 || p.WrapAngle>180 || p.Conform>100 || p.WidthPercent<25 || p.WidthPercent>200)
+                        throw new InvalidDataException("图层信息异常");
+                }
+                if (p.OrthoSize < 0 || p.OrthoSize > 0 && p.OrthoSize < .0008f ||
+                    (Quaternion.Inverse(p.Rotation) * (p.Anchor - p.Eye)).z < .0009f || (art.IsText && version < 10) || art.Mirror || art.FlipX || art.FlipY || p.Slot < 0 || p.VertexCount < 3 || p.Span < .00001f ||
+                    Mathf.Abs(Quaternion.Dot(p.Rotation,p.Rotation)-1) > .001f) throw new InvalidDataException("图层信息异常");
+            }
             if (art.Tint > 100 || art.Alpha > 100 || art.IsText && (art.FontSize < 6 || art.FontSize > 384))
                 throw new InvalidDataException("图层信息异常");
         }

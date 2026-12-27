@@ -34,7 +34,12 @@ internal sealed partial class LgcStudioPanels
     {
         bool live = document?.Current.Art != null && !document.Current.Art.IsText;
         createAsset.SetEnabled(document != null && document.CanAdd && (choice >= 0 || live));
-        updateAsset.SetEnabled(live && document.Editable);
+        bool projected = document?.Current.Art?.Projection != null;
+        updateAsset.style.display=projected ? DisplayStyle.None : DisplayStyle.Flex;
+        reproject.style.display=projected ? DisplayStyle.Flex : DisplayStyle.None;
+        updateAsset.SetEnabled(live && document.Editable && !projected);
+        reproject.SetEnabled(projected && document.Editable && !document.Multi);
+        createAsset.tooltip=T(modelView ? "选图后在模型表面定位，重叠 UV 共享像素" : "选中图案后创建新的盖印图层");
     }
 
     private void SyncAsset()
@@ -50,6 +55,8 @@ internal sealed partial class LgcStudioPanels
         }
         AssetButtons();
     }
+
+    public bool LibrarySource(string path) => paths.Exists(source=>string.Equals(Path.GetFullPath(source),path,StringComparison.OrdinalIgnoreCase));
 
     public bool CanRead(string path)
     {
@@ -101,17 +108,24 @@ internal sealed partial class LgcStudioPanels
         controls.Add(tint);
         controls.Add(assetAlpha);
         var commands = new VisualElement { name = "asset-commands" };
-        createAsset.clicked += () => SubmitAsset(true);
+        createAsset.clicked += () => SubmitAsset(true,modelView);
         updateAsset.clicked += () => SubmitAsset(false);
         createAsset.tooltip = "选中图案后创建新的盖印图层";
         updateAsset.tooltip = "保留位置、变换和镜像，更新所选盖印图层";
         commands.Add(createAsset);
         commands.Add(updateAsset);
-        controls.Add(commands);
+        commands.Add(reproject);
+        AddProjectionControls(controls);
         var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "asset-list" };
+        scroll.horizontalScrollerVisibility=ScrollerVisibility.Hidden;
         scroll.Add(grid);
         library.Add(scroll);
-        library.Add(controls);
+        var settings=new ScrollView(ScrollViewMode.Vertical) { name="asset-settings" };
+        settings.horizontalScrollerVisibility=ScrollerVisibility.Hidden;
+        settings.style.flexShrink=1; settings.style.minHeight=0; settings.style.flexBasis=130;
+        settings.Add(controls); library.Add(settings);
+        library.Add(commands);
+        library.Add(commitProjection);
         int index = 0;
         foreach (string label in Shapes)
         {
@@ -129,12 +143,13 @@ internal sealed partial class LgcStudioPanels
             if (!string.IsNullOrWhiteSpace(path)) AddAsset(path, false);
         library.RegisterCallback<DragUpdatedEvent>(e =>
         {
-            if (DraggedImages().Count == 0) return;
+            if (projecting || DraggedImages().Count == 0) return;
             DragAndDrop.visualMode = DragAndDropVisualMode.Link;
             e.StopPropagation();
         });
         library.RegisterCallback<DragPerformEvent>(e =>
         {
+            if (projecting) return;
             var batch = DraggedImages();
             if (batch.Count == 0) return;
             DragAndDrop.AcceptDrag();
@@ -296,7 +311,7 @@ internal sealed partial class LgcStudioPanels
         thumbs.Clear();
     }
 
-    private void SubmitAsset(bool create)
+    private void SubmitAsset(bool create, bool projection = false)
     {
         if (document == null) { feedback("请先拖入模型或打开工程"); return; }
         if (create && !document.CanAdd) { feedback("已达到当前尺寸的图层上限"); return; }
@@ -306,15 +321,23 @@ internal sealed partial class LgcStudioPanels
         var stamp = choice < 0 ? current.Copy() : new LgcStudioDocument.Stamp();
         if (choice >= 0)
         {
-            try { LoadPattern(stamp, choice, path, Mathf.Max(1, Mathf.Min(document.Width, document.Height) / 3)); }
+            try { LoadPattern(stamp, choice, path, path == null ? 512 : 4096); }
             catch (Exception) { feedback("素材无法读取"); return; }
         }
         if (!Array.Exists(stamp.Image, pixel => pixel.a > 0)) { feedback("素材没有可见像素"); return; }
+        if (!document.CanStoreArt(stamp,create)) { feedback("原始素材过大"); return; }
         stamp.Tint = tint.Value;
         stamp.Ink = assetColor.value;
         stamp.Alpha = assetAlpha.Value;
         string title = choice < 0 ? document.Current.Name : T("素材") + " · " +
             (path == null ? T(Shapes[choice - 1]) : AssetName(path));
+        if (projection)
+        {
+            StartProjection(stamp,create,title,path);
+            return;
+        }
+        if (!create && current?.Projection != null) return;
+        stamp.Projection = null;
         EditAsset?.Invoke(stamp, create, title, path);
         SyncAsset();
         LinksChanged?.Invoke();

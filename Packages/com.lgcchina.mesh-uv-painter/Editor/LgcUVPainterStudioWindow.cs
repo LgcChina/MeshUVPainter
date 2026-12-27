@@ -18,8 +18,17 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
     private LgcStudioSettingsDialog settings;
     private GameObject model;
     [SerializeField] private string lastExport;
+    private sealed class ExportRecord
+    {
+        public string Path;
+        public long Time, Bytes;
+        public bool Replace;
+    }
+    private readonly System.Collections.Generic.Dictionary<(int,object),ExportRecord> exports = new();
+    private (int,object) ExportId(int scope) => (scope, scope == 1 ? doc?.Current.ExportKey : null);
     [SerializeField] private string recovery;
     [SerializeField] private string projectPath;
+    [SerializeField] private long projectBytes, projectTime;
     [SerializeField] private GameObject reloadRoot;
     [SerializeField] private Renderer reloadRenderer;
     [SerializeField] private int reloadSlot;
@@ -46,6 +55,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         minSize = new Vector2(560, 360);
         saveChangesMessage = "是否保存当前分层工程？导出的 PNG 仅包含合成结果。";
         AssemblyReloadEvents.beforeAssemblyReload += BeforeReload;
+        EditorApplication.update += BackupTick;
         EditorApplication.playModeStateChanged += PlayModeChanged;
     }
 
@@ -55,6 +65,8 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
 
     private void ReleaseKey(KeyUpEvent evt)
     {
+        canvas?.NavigationKey(evt.keyCode,false);
+        canvas?.ReleaseModifier(evt.keyCode);
         if (evt.keyCode == heldKey) heldKey = KeyCode.None;
     }
 
@@ -64,12 +76,13 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         popup?.Close();
         dock?.CancelDrag();
         canvas?.Stop();
+        canvas?.ReleaseModifiers();
     }
 
     public void CreateGUI()
     {
         canvas?.FinishOperation();
-        canvas?.ReleaseBuffers();
+        canvas?.DisposeView();
         dock?.DisposeAssets();
         if (doc != null && canvas != null) doc.BeforeLayerChange -= canvas.ApplyTransform;
         rootVisualElement.Clear();
@@ -103,10 +116,14 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         {
             var button = new Button(() =>
             {
+                bool paintOnModel=canvas?.In3D==true && (tool=="画笔" || tool=="橡皮" || tool=="填充");
+                // 选择工具不改变视口；仅需要二维坐标的操作由用户切入画布执行。
+                if (canvas?.ModelOnly==true && (tool=="选区" || tool=="渐变"))
+                    bar.ShowFeedback("请切换到 2D 或按 Shift 点击 3D 同屏使用此工具");
                 if (tool == "文本") { canvas?.SwitchPanel(); SelectTool(toolbar, "选择"); }
                 else if (canvasTool) SelectTool(toolbar, tool);
                 else canvas?.SwitchPanel();
-                dock.Toggle(tool);
+                if (paintOnModel) dock.Show(tool); else dock.Toggle(tool);
             }) { name = tool, tooltip = hint };
             button.AddToClassList("tool");
             if (canvasTool) button.AddToClassList("canvas-tool");
@@ -145,9 +162,23 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         studio.Add(export);
         topBar.ExportRequested += () => { canvas.FinishOperation(); export.Open(); };
         settings = new LgcStudioSettingsDialog(topBar, workspace, dock, path);
+        settings.BackupFile=()=>BackupPath;
+        settings.RestoreSnapshot=RequestRecovery;
+        settings.BackupChanged=(main,backup)=>
+        {
+            if (main) ScheduleSave();
+            if (backup) { keepFailedBackup=false; ScheduleBackup(); }
+        };
         studio.Add(settings);
-        topBar.SettingsRequested += page => { canvas.FinishOperation(); settings.Open(page); };
+        topBar.SettingsRequested += page =>
+        {
+            canvas.FinishOperation();
+            if (page=="使用协议") ShowTerms(studio,workspace,false);
+            else settings.Open(page);
+        };
         canvas = new LgcStudioCanvas(host, bar, dock.Options, () => selectedTool, FileCommand);
+        canvas.ConfigureViewport(document, hints);
+        canvas.ConfigureProjection(dock);
         dock.BackdropChanged += canvas.SetBackdrop;
         ConfigureProject();
         canvas.RightButton = () => settings.RightButton;
@@ -162,7 +193,10 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         dock.OpacityChanged += canvas.SetLayerOpacity;
         dock.BeforeCommand += canvas.FinishOperation;
         dock.HasDraft = () => canvas.PendingPixels;
-        dock.ExportLayer += () => Export(1, 0, bar.ImageSize, FileName(dock.CurrentLayer));
+        dock.ExportLayer += () => export.Open(true);
+        export.Previous=PreviousExport;
+        export.PreferReplace=scope=>exports.TryGetValue(ExportId(scope),out var item) && item.Replace;
+        export.RememberReplace=(scope,value)=>{ if (exports.TryGetValue(ExportId(scope),out var item)) item.Replace=value; };
         canvas.DraftChanged += () => OnChanged(false);
         var translate = LgcStudioLocale.Bind(studio);
         void Localize()
@@ -171,6 +205,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
             titleContent = new GUIContent(T(Title));
             saveChangesMessage = T("是否保存当前分层工程？导出的 PNG 仅包含合成结果。");
             bar.SetDocument(doc, model, target);
+            canvas.SyncViewButtons();
             dock.RefreshTitle();
             canvas.RefreshUV();
             var axis = dock.Options.Q<Button>("锁定轴");
@@ -205,6 +240,35 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
             if (!bar.enabledInHierarchy || popup.childCount > 0 || evt.keyCode == KeyCode.None) return;
             for (var el = evt.target as VisualElement; el != null && el != studio; el = el.parent)
                 if (el is TextField || el is IntegerField || el is UnityEditor.UIElements.ColorField) return;
+            if (evt.keyCode == KeyCode.Delete && (heldKey == KeyCode.Delete || canvas.Projecting))
+            {
+                if (heldKey != KeyCode.Delete) { heldKey = KeyCode.Delete; canvas.DeleteProjection(); }
+                evt.StopPropagation(); evt.PreventDefault(); return;
+            }
+            if (canvas.In3D && !evt.altKey && !evt.shiftKey && !evt.commandKey && canvas.ViewKey(evt.keyCode,evt.ctrlKey))
+            { evt.StopPropagation(); evt.PreventDefault(); return; }
+            if (canvas.In3D && canvas.NavigationKey(evt.keyCode,true)) { evt.StopPropagation(); evt.PreventDefault(); return; }
+            if (canvas.Projecting || canvas.ModelOnly || canvas.Split && hovered!=host && settings.Command(evt)=="聚焦选择 / 重置视图")
+            {
+                var command = settings.Command(evt);
+                if (canvas.Projecting && (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter || evt.keyCode == KeyCode.Escape))
+                    canvas.EndProjection(evt.keyCode != KeyCode.Escape);
+                else if (!canvas.Projecting && (command=="画笔" || command=="橡皮" || command=="选择" || command=="填充"))
+                { SelectTool(toolbar,command); dock.Show(command); }
+                else if (!canvas.Projecting && (command=="增大画笔" || command=="减小画笔"))
+                {
+                    var size=dock.Options.Q<LgcStudioNumber>(selectedTool=="橡皮" ? "eraser-size" : "brush-size");
+                    size.Value+=command=="减小画笔" ? -1 : 1; canvas.SyncModelBrush();
+                }
+                else if (command == "聚焦选择 / 重置视图") canvas.Frame3D();
+                else if (command == "撤销" || command == "重做") History(command == "重做");
+                else if ((evt.ctrlKey || evt.commandKey) && evt.keyCode == KeyCode.S) Save(evt.shiftKey);
+                else if (!canvas.Projecting && evt.keyCode == KeyCode.Delete && hovered == dock.Library) dock.DeleteChosenAsset();
+                else if (evt.keyCode == KeyCode.Escape) { SelectTool(toolbar,"选择"); dock.Show("选择"); }
+                else return;
+                evt.StopPropagation(); evt.PreventDefault(); return;
+            }
+            canvas.HoldModifier(evt.keyCode);
             bool control = (evt.ctrlKey || evt.commandKey) && !evt.altKey;
             if (heldKey == evt.keyCode) { evt.StopPropagation(); evt.PreventDefault(); return; }
             if (evt.keyCode == KeyCode.Delete)
@@ -235,6 +299,8 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
                 string cmd = settings.Command(evt);
                 if (cmd == null) return;
                 if (cmd == "撤销" || cmd == "重做") History(cmd == "重做");
+                else if (cmd == "按住拖动旋转视图") { heldKey = evt.keyCode; canvas.HoldRotation(evt.keyCode); host.Focus(); }
+                else if (cmd == "水平翻转视图") { heldKey = evt.keyCode; canvas.FlipView(); host.Focus(); }
                 else if (cmd == "聚焦选择 / 重置视图") { heldKey = evt.keyCode; canvas.ToggleFocus(); host.Focus(); }
                 else if (cmd == "显示或隐藏当前图层")
                 {
@@ -247,6 +313,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
                 {
                     var size = dock.Options.Q<LgcStudioNumber>(selectedTool == "橡皮" ? "eraser-size" : "brush-size");
                     size.Value += cmd == "减小画笔" ? -1 : 1;
+                    if (canvas.In3D) canvas.SyncModelBrush();
                     canvas.Repaint();
                 }
                 else { SelectTool(toolbar, cmd); dock.Show(cmd); host.Focus(); }
@@ -258,6 +325,9 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         if (doc == null && (!string.IsNullOrEmpty(recovery) || !string.IsNullOrEmpty(projectPath)))
             Recover();
         Connect();
+        restoreStart=host.Q<Button>("恢复暂存");
+        SyncRecovery();
+        if (!EditorPrefs.GetBool(TermsKey,false)) ShowTerms(studio,workspace,true);
     }
 
     private void DeleteAtPointer(VisualElement host)
@@ -272,6 +342,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
 
     private void History(bool forward)
     {
+        if (canvas.Projecting) { canvas.EndProjection(false); return; }
         if (canvas.PendingPixels && !forward) { canvas.CancelTransform(); return; }
         canvas.FinishOperation();
         doc?.History(forward);
@@ -279,6 +350,8 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
 
     private void BeforeReload()
     {
+        WaitForBackup();
+        canvas?.Set3D(false);
         canvas?.FinishOperation();
         target?.Restore();
         if (doc == null) return;
@@ -288,6 +361,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         reloadRoot = model;
         reloadSlot = target?.Slot ?? -1;
         projectPath = doc.Path;
+        doc.FileStamp(out projectBytes,out projectTime);
         if (!doc.Dirty && !string.IsNullOrEmpty(projectPath)) return;
         string temp = Path.GetFullPath(Path.Combine("Library", "LgcStudio-" + Guid.NewGuid().ToString("N") + ".lgcpaint"));
         try { doc.Save(temp, true); recovery = temp; }
@@ -303,6 +377,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
             if (fromTemp)
             {
                 doc.Recovered(projectPath);
+                doc.RestoreFileStamp(projectBytes,projectTime);
                 if (Path.GetDirectoryName(recovery) == Path.GetFullPath("Library") &&
                     Path.GetFileName(recovery).StartsWith("LgcStudio-", StringComparison.Ordinal)) File.Delete(recovery);
             }
@@ -329,11 +404,13 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
     private void OnDisable()
     {
         AssemblyReloadEvents.beforeAssemblyReload -= BeforeReload;
+        EditorApplication.update -= BackupTick;
+        WaitForBackup();
         EditorApplication.playModeStateChanged -= PlayModeChanged;
         settings?.StopSponsorRequest();
         canvas?.Stop();
         target?.Restore();
-        canvas?.ReleaseBuffers();
+        canvas?.DisposeView();
         dock?.DisposeAssets();
         doc?.Dispose();
         doc = null;
@@ -344,6 +421,8 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
     {
         if (doc != null)
         {
+            doc.Changed -= MarkBackup;
+            doc.Changed += MarkBackup;
             doc.Changed -= OnChanged;
             doc.Changed += OnChanged;
             doc.SelectionChanged -= OnLayerSelected;
@@ -351,6 +430,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         }
         bar.SetDocument(doc, model, target);
         canvas.Bind(doc, target);
+        MarkBackup(true);
         OnChanged(true);
         UpdatePreview();
     }
@@ -378,11 +458,12 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
             UpdateInfo();
             if (doc?.Current.Hidden == true) bar.ShowFeedback("图层已被隐藏，请切换或显示图层后操作");
         }
+        if (!layout && doc?.Multi == true && !canvas.HasTransform) canvas.InvalidateGroup();
         dock.SyncEffect();
         hasUnsavedChanges = doc != null && (doc.Dirty || canvas.PendingPixels);
         bar.UpdateProject(doc, hasUnsavedChanges);
-        bar.Q<Button>("撤销").SetEnabled(doc != null && (doc.CanUndo || canvas.PendingPixels));
-        bar.Q<Button>("重做").SetEnabled(doc != null && doc.CanRedo && !canvas.PendingPixels);
+        bar.Q<Button>("撤销").SetEnabled(doc != null && (doc.CanUndo || canvas.PendingPixels || canvas.Projecting));
+        bar.Q<Button>("重做").SetEnabled(doc != null && doc.CanRedo && !canvas.PendingPixels && !canvas.Projecting);
         canvas.Repaint();
         if (bar.Live && target != null) SceneView.RepaintAll();
     }
@@ -395,11 +476,23 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
     }
 
     private void Replace(LgcStudioDocument next, GameObject root = null, LgcStudioTarget selection = null)
+        => SwitchDocument(next, root, selection, false);
+
+    private void SwitchDocument(LgcStudioDocument next, GameObject root, LgcStudioTarget selection, bool resized)
     {
         canvas.FinishOperation();
+        canvas.Set3D(false);
         target?.Restore();
-        if (doc != next) doc?.Dispose();
+        if (doc != next)
+        {
+            if (!resized) { lastExport=null; exports.Clear(); dock.ResetProjectionDefaults(); }
+            WaitForBackup();
+            backupNeeded=false;
+            doc?.Dispose();
+            ResetTimers();
+        }
         doc = next;
+        SyncRecovery();
         model = root;
         target = selection;
         Connect();
@@ -445,28 +538,33 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
 
     private bool MayReplace(bool exiting = false)
     {
+        WaitForMain();
         canvas.FinishOperation();
         if (doc == null || !doc.Dirty) return true;
         int result = EditorUtility.DisplayDialogComplex(T("保留绘制内容"), T(exiting ? "是否保存当前分层工程？导出的 PNG 仅包含合成结果。" : "切换画布前是否保存当前分层工程？"), T("保存"), T("取消"), T("放弃更改"));
         return result == 2 || (result == 0 && Save(false));
     }
 
-    private static void Error(Exception ex) => EditorUtility.DisplayDialog(T(Title), ex.Message, T("确定"));
+    private static void Error(Exception ex) => EditorUtility.DisplayDialog(T(Title), T(ex.Message), T("确定"));
     public override void SaveChanges() { if (Save(false)) base.SaveChanges(); }
 
     private bool Save(bool copy)
     {
+        if (canvas.Projecting) { bar.ShowFeedback("请先确认或取消投影"); return false; }
         if (doc == null) { bar.ShowFeedback("请先拖入模型或打开工程"); return false; }
         try
         {
             canvas.FinishOperation();
+            WaitForMain();
             string path = doc.Path;
             if (copy || string.IsNullOrEmpty(path))
                 path = settings.OutputPath(false, "保存分层工程", string.IsNullOrEmpty(path) ? doc.Name : Path.GetFileNameWithoutExtension(path), "lgcpaint");
             if (string.IsNullOrEmpty(path)) return false;
             if (!path.EndsWith(".lgcpaint", StringComparison.OrdinalIgnoreCase)) throw new IOException("请使用 .lgcpaint 扩展名");
             if (target != null && target.Renderer && target.Material && model) doc.Remember(model, target, false);
-            doc.Save(path);
+            savingMain=true;
+            try { doc.Save(path); ScheduleSave(); }
+            finally { savingMain=false; }
             bar.ShowFeedback(T("已保存") + " " + Path.GetFileName(path));
             return true;
         }
@@ -481,6 +579,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
 
     private void FileCommand(string command)
     {
+        if (command == "恢复暂存") { RequestRecovery(); return; }
         if (command == "新建工程")
         {
             if (!MayReplace()) return;
@@ -511,24 +610,50 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
         else bar.ShowFeedback(command == "定位工程路径" ? "尚未保存工程" : "尚未导出贴图");
     }
 
-    private bool Export(int scope, int background, Vector2Int size, string name)
+    private bool SourceFile(string path)
+    {
+        bool Same(string source) => !string.IsNullOrEmpty(source) &&
+            string.Equals(Path.GetFullPath(path),Path.GetFullPath(source),StringComparison.OrdinalIgnoreCase);
+        if (Same(doc?.Link?.mainTexture) || target?.Source && Same(AssetDatabase.GetAssetPath(target.Source))) return true;
+        foreach (var file in doc.AssetPaths()) if (Same(file)) return true;
+        return dock.LibrarySource(path);
+    }
+
+    // 只允许显式替换本次文档自己导出的、未被外部改写的上一张 PNG。
+    private string PreviousExport(int scope)
     {
         try
         {
-            string path = settings.OutputPath(true, "导出贴图", name, "png");
+            if (doc==null || !exports.TryGetValue(ExportId(scope),out var item)) return null;
+            var file=new FileInfo(item.Path);
+            return file.Exists && file.Length==item.Bytes && file.LastWriteTimeUtc.Ticks==item.Time &&
+                item.Path.EndsWith(".png",StringComparison.OrdinalIgnoreCase) && !SourceFile(item.Path) ? item.Path : null;
+        }
+        catch (Exception) { return null; }
+    }
+    private bool Export(int scope, int background, Vector2Int size, string name, bool sharp, string overwrite)
+    {
+        try
+        {
+            string path = overwrite ?? settings.OutputPath(true, "导出贴图", name, "png");
             if (string.IsNullOrEmpty(path)) return false;
-            if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new IOException("请使用 .png 扩展名");
-            if (target != null && target.Source)
+            path=Path.GetFullPath(path);
+            if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new IOException(T("请使用 .png 扩展名"));
+            if (SourceFile(path)) throw new IOException(T("请选择新的文件名，保留原始贴图"));
+            if (overwrite==null && File.Exists(path)) throw new IOException(T("文件已存在，请改名或勾选覆盖上次导出"));
+            if (overwrite!=null && path!=PreviousExport(scope)) throw new IOException(T("上次导出已变化，请另存为新文件"));
+            bool rebuild=sharp && (size.x>doc.Width || size.y>doc.Height) && doc.HasExportArt(scope);
+            byte[] png = rebuild ? doc.SourcePng(scope,background,size,target,canvas.ExportMargin) : doc.Png(scope, background, size);
+            LgcStudioDocument.CommitFile(path, output =>
             {
-                string source = AssetDatabase.GetAssetPath(target.Source);
-                if (!string.IsNullOrEmpty(source) && string.Equals(Path.GetFullPath(path), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("请选择新的文件名，保留原始贴图");
-            }
-            byte[] png = doc.Png(scope, background, size);
-            LgcStudioDocument.WriteFile(path, output => output.Write(png, 0, png.Length));
-            lastExport = path;
+                output.Write(png,0,png.Length);
+                if (overwrite!=null && path!=PreviousExport(scope)) throw new IOException(T("上次导出已变化，请另存为新文件"));
+            },overwrite!=null);
+            lastExport=path;
+            exports[ExportId(scope)]=new ExportRecord { Path=path, Replace=overwrite!=null,
+                Bytes=png.LongLength, Time=File.GetLastWriteTimeUtc(path).Ticks };
             string relative = FileUtil.GetProjectRelativePath(path.Replace('\\', '/'));
-            if (relative.StartsWith("Assets/", StringComparison.Ordinal))
+            if (relative?.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase)==true)
             {
                 AssetDatabase.ImportAsset(relative);
                 var importer = AssetImporter.GetAtPath(relative) as TextureImporter;
@@ -543,7 +668,13 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
                     }
                 }
             }
-            bar.ShowFeedback(T("已导出") + " " + Path.GetFileName(path));
+            bar.ShowFeedback(T("已导出") + "  " + path);
+            EditorApplication.delayCall+=()=>
+            {
+                if (!this || !File.Exists(path)) return;
+                try { LgcStudioSettingsDialog.Locate(path); }
+                catch (Exception) { bar?.ShowFeedback(T("已导出")+"  "+path); }
+            };
             return true;
         }
         catch (Exception ex) { Error(ex); return false; }
@@ -560,6 +691,7 @@ public sealed partial class LgcUVPainterStudioWindow : EditorWindow
     {
         if (selectedTool != tool) canvas?.SwitchPanel();
         selectedTool = tool;
+        canvas?.SyncModelBrush();
         if (tool == "渐变") canvas?.SyncGradient();
         canvas?.Repaint();
         foreach (var button in toolbar.Children())

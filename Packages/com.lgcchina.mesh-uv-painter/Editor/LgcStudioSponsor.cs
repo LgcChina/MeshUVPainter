@@ -57,9 +57,7 @@ internal sealed partial class LgcStudioSettingsDialog
     {
         try
         {
-            var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(scriptPath);
-            string folder = package == null ? Path.GetDirectoryName(scriptPath) : Path.Combine(package.resolvedPath, "Editor");
-            byte[] bytes = File.ReadAllBytes(Path.Combine(folder, "icon", "赞助二维码.jpeg"));
+            byte[] bytes = File.ReadAllBytes(Path.Combine(SponsorFolder(), "icon", "赞助二维码.jpeg"));
             sponsorTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false)
                 { name = "赞助二维码", hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear };
             if (sponsorTexture.LoadImage(bytes, true)) return true;
@@ -77,8 +75,6 @@ internal sealed partial class LgcStudioSettingsDialog
         if (sponsorTexture) UnityEngine.Object.DestroyImmediate(sponsorTexture);
         sponsorTexture = null;
     }
-
-
 
     internal void StopSponsorRequest()
     {
@@ -113,19 +109,27 @@ internal sealed partial class LgcStudioSettingsDialog
         return string.Join("\n", lines, 0, count).Trim();
     }
 
+    private string SponsorFolder()
+    {
+        var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(scriptPath);
+        return package == null ? Path.GetDirectoryName(scriptPath) : Path.Combine(package.resolvedPath, "Editor");
+    }
+
     // 只响应当前打开的赞助页，关闭、切页和脚本重载均释放进行中的请求。
     private void LoadSponsors(Label names, Label slogan, int index)
     {
         if (index >= SponsorUrls.Length)
         {
-            names.text = T("加载失败，可能穷的付不起服务器了");
+            names.text = T("感谢每一位支持本工具的朋友！");
+            LoadLocalSponsors(names,slogan);
             return;
         }
-        var request = UnityWebRequest.Get(SponsorUrls[index]);
-        request.timeout = 7;
-        sponsorRequest = request;
+        UnityWebRequest request = null;
         try
         {
+            request = UnityWebRequest.Get(SponsorUrls[index]);
+            request.timeout = 7;
+            sponsorRequest = request;
             request.SendWebRequest().completed += _ =>
             {
                 if (sponsorRequest != request) return;
@@ -149,9 +153,25 @@ internal sealed partial class LgcStudioSettingsDialog
         catch (Exception)
         {
             sponsorRequest = null;
-            request.Dispose();
+            request?.Dispose();
             LoadSponsors(names, slogan, index + 1);
         }
+    }
+
+    // 两个在线源均不可用时保留本地名单或感谢语，二维码不依赖网络。
+    private void LoadLocalSponsors(Label names, Label slogan)
+    {
+        try
+        {
+            var file = new FileInfo(Path.Combine(SponsorFolder(), "LGC网格UV绘画工具赞助名单.txt"));
+            if (!file.Exists || file.Length > 256 * 1024) return;
+            string text = ParseSponsors(File.ReadAllText(file.FullName), out var line);
+            if (text.Length>0) names.text=text;
+            slogan.text=line;
+            slogan.style.display=line.Length==0 ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        { names.tooltip=ex.Message; }
     }
 }
 #endif

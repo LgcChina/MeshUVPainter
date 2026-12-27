@@ -37,7 +37,12 @@ internal abstract class LgcStudioDialog : VisualElement
         dialog.Add(header);
         body = new VisualElement { name = id + "-body" };
         body.AddToClassList("dialog-body");
-        dialog.Add(body);
+        if (id=="export")
+        {
+            var scroll=new ScrollView(ScrollViewMode.Vertical) { name="export-scroll", horizontalScrollerVisibility=ScrollerVisibility.Hidden };
+            scroll.Add(body); dialog.Add(scroll);
+        }
+        else dialog.Add(body);
 
         actions = new VisualElement { name = id + "-actions" };
         actions.AddToClassList("dialog-actions");

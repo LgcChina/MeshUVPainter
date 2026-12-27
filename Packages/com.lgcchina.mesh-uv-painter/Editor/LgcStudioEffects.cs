@@ -18,8 +18,32 @@ internal sealed partial class LgcStudioDocument
         public Vector2 Center, Size, Axis, Normal;
         public float Angle;
         public bool FlipX, FlipY, Mirror, ReflectImage;
-        public Stamp Copy() => (Stamp)MemberwiseClone();
+        public ProjectionPose Projection;
+        public Stamp Copy()
+        {
+            var copy = (Stamp)MemberwiseClone();
+            copy.Projection = Projection?.Copy();
+            return copy;
+        }
         public Vector2 ReflectPoint(Vector2 point) => point - 2 * Vector2.Dot(point - Axis, Normal) * Normal;
+    }
+
+    // 投影锚点、长度均相对当前材质范围的包围盒对角线，不依赖窗口、贴图尺寸或场景位置。
+    public sealed class ProjectionPose
+    {
+        public Vector3 Anchor, Eye;
+        public Quaternion Rotation;
+        public float Span;
+        // 正交相机的半高，0 表示原有透视投影。与图案的模型空间跨度分别保存。
+        public float OrthoSize;
+        // 曲面起点保存原网格顶点编号，不保存临时可见面列表中的偏移。
+        public bool Curved, Bilateral;
+        public int WrapAngle = 180, Conform = 100, WidthPercent = 100;
+        public bool Extended => Bilateral || Curved && (WrapAngle != 180 || Conform != 100 || WidthPercent != 100);
+        public int SeedA = -1, SeedB = -1, SeedC = -1;
+        public int Slot, VertexCount, Layout;
+        public bool CurrentOnly;
+        public ProjectionPose Copy() => (ProjectionPose)MemberwiseClone();
     }
 
     public sealed class Ramp

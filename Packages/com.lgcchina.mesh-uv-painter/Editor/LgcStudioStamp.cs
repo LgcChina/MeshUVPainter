@@ -60,7 +60,7 @@ internal sealed partial class LgcStudioCanvas
     private void SchedulePose()
     {
         // 连续拖动只保留最新请求。预览过慢时立即更新手柄，松开时保证最终像素准确。
-        if (doc.Width * doc.Height < 262144) { RenderPose(); return; }
+        if ((long)doc.Width * doc.Height * (doc.Multi ? doc.Layers.Count : 1) < 262144) { RenderPose(); return; }
         SyncPose();
         deferredPose = true;
         Repaint();
@@ -91,7 +91,32 @@ internal sealed partial class LgcStudioCanvas
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var stamp = StampResult();
-        int w = doc.Width, h = doc.Height;
+        bool first = draft == null;
+        var area = RasterStamp(stamp, create ? null : doc.Current.Pixels, ref draft, ref oldMain, ref oldTwin);
+        if (editingArt) return;
+        if (first) DraftChanged?.Invoke();
+        doc.ShowDraft(draft, area);
+        lastPoseTime = timer.Elapsed.TotalSeconds;
+        if (bar.Live) SceneView.RepaintAll();
+        Repaint();
+    }
+
+    private RectInt RasterStamp(Stamp stamp, Color32[] existing, ref Color32[] buffer, ref RectInt oldMain, ref RectInt oldTwin)
+    {
+        return DrawSource(stamp,existing,ref buffer,ref oldMain,ref oldTwin,doc.Width,doc.Height,editableUV,art);
+    }
+
+    internal static Color32[] RenderSource(Stamp stamp,int w,int h)
+    {
+        RectInt main=default, twin=default;
+        Color32[] data=null;
+        DrawSource(stamp,null,ref data,ref main,ref twin,w,h,null,null);
+        return data;
+    }
+
+    private static RectInt DrawSource(Stamp stamp, Color32[] existing, ref Color32[] buffer, ref RectInt oldMain,
+        ref RectInt oldTwin, int w, int h, bool[] editableUV, Stamp art)
+    {
         float angle = stamp.Angle * Mathf.Deg2Rad, c = Mathf.Cos(angle), s = Mathf.Sin(angle);
         Vector2 half = stamp.Size * .5f;
         var extent = new Vector2(Mathf.Abs(c) * half.x + Mathf.Abs(s) * half.y,
@@ -119,21 +144,24 @@ internal sealed partial class LgcStudioCanvas
             var min = Vector2Int.Min(a.min, b.min);
             return new RectInt(min, Vector2Int.Max(a.max, b.max) - min);
         }
-        if (draft == null)
+        if (buffer == null)
         {
-            draft = new Color32[w * h];
-            float baseCos = Mathf.Abs(Mathf.Cos(art.Angle * Mathf.Deg2Rad)), baseSin = Mathf.Abs(Mathf.Sin(art.Angle * Mathf.Deg2Rad));
-            Vector2 previous = new Vector2(baseCos * art.Size.x + baseSin * art.Size.y,
-                baseCos * art.Size.y + baseSin * art.Size.x) * .5f;
-            oldMain = Area(art.Center, previous);
-            oldTwin = TwinArea(art.ReflectPoint(art.Center), previous);
-            if (!create && editableUV != null) oldMain = new RectInt(0, 0, w, h);
-            if (!editingArt) DraftChanged?.Invoke();
+            buffer = new Color32[w * h];
+            if (existing != null)
+            {
+                if (art == null || editableUV != null) oldMain = new RectInt(0, 0, w, h);
+                else
+                {
+                    float cos = Mathf.Abs(Mathf.Cos(art.Angle * Mathf.Deg2Rad)), sin = Mathf.Abs(Mathf.Sin(art.Angle * Mathf.Deg2Rad));
+                    Vector2 previous = new Vector2(cos * art.Size.x + sin * art.Size.y, cos * art.Size.y + sin * art.Size.x) * .5f;
+                    oldMain = Area(art.Center, previous);
+                    oldTwin = TwinArea(art.ReflectPoint(art.Center), previous);
+                }
+            }
         }
         var region = Union(Union(main, oldMain), Union(second, oldTwin));
-        var dest = draft;
+        var dest = buffer;
         var access = editableUV;
-        var existing = create ? null : doc.Current.Pixels;
         LgcStudioDocument.Rows(region, y =>
         {
             int i = (h - 1 - y) * w + region.x;
@@ -180,12 +208,7 @@ internal sealed partial class LgcStudioCanvas
         }
         Blit(main, center, false);
         Blit(second, twin, true);
-        if (editingArt) return;
-        if (region.width > 0 && region.height > 0)
-            doc.ShowDraft(draft, new RectInt(region.x, h - region.yMax, region.width, region.height));
-        lastPoseTime = timer.Elapsed.TotalSeconds;
-        if (bar.Live) SceneView.RepaintAll();
-        Repaint();
+        return new RectInt(region.x, h - region.yMax, region.width, region.height);
     }
 
     // 8 位小数定点插值。先乘 Alpha，避免把透明背景的颜色带到图案边缘。

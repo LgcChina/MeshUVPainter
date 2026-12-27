@@ -33,7 +33,7 @@ internal sealed partial class LgcStudioCanvas
     private int contentAlpha = 100;
     public Texture2D RotateIcon { get; set; }
     public event Action DraftChanged;
-    private bool ShowBox => forced || draft != null || Checked("显示变换框");
+    private bool ShowBox => forced || HasDraft || Checked("显示变换框");
     private float Ratio => Bounds.width / doc.Width;
     private Vector2 ImagePoint(Vector2 local) => (local - Bounds.position) / Ratio;
     private static Vector2 Rotate(Vector2 v, float degrees)
@@ -42,7 +42,7 @@ internal sealed partial class LgcStudioCanvas
         return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
     }
 
-    public void SetLayerOpacity(int value) => doc?.SetOpacity(value, draft);
+    public void SetLayerOpacity(int value) => doc?.SetOpacity(value, draft, batch);
 
     private void ConfigureTransform()
     {
@@ -87,8 +87,8 @@ internal sealed partial class LgcStudioCanvas
             case "Y": SetCoordinate(false, value); break;
             case "layer-angle": pose.Angle = value; break;
             default:
-                if (key == "layer-scale" || Checked("保持比例")) pose.Size.x = box.width * value * .01f;
-                if (key == "layer-height" || Checked("保持比例")) pose.Size.y = box.height * value * .01f;
+                if (key == "layer-scale" || uniformGroup || Checked("保持比例")) pose.Size.x = box.width * value * .01f;
+                if (key == "layer-height" || uniformGroup || Checked("保持比例")) pose.Size.y = box.height * value * .01f;
                 break;
         }
         if (options.panel?.GetCapturingElement(PointerId.mousePointerId) != null)
@@ -99,6 +99,8 @@ internal sealed partial class LgcStudioCanvas
     private void InvalidateBox()
     {
         DropPoseTimer();
+        groupReady = uniformGroup = false;
+        priorMain = priorTwin = null;
         art = null;
         source = null;
         sourceStamp = null;
@@ -115,6 +117,8 @@ internal sealed partial class LgcStudioCanvas
     private bool FindPixels(bool warn)
     {
         if (doc == null || !doc.Editable) return false;
+        if (doc.Multi) return FindGroup(warn);
+        if (doc.Current.Art?.Projection != null) { if (warn) bar.ShowFeedback(ProjectedLayerHint); return false; }
         if (selection != null && doc.Current.Art?.IsText == true)
         {
             if (warn) bar.ShowFeedback("文字层仅支持整体变换，请取消选区或先应用图层为像素");
@@ -183,7 +187,7 @@ internal sealed partial class LgcStudioCanvas
     private void Flip(bool horizontal)
     {
         if (!Writable() || !FindPixels(true)) return;
-        bool instant = draft == null && !forced;
+        bool instant = !HasDraft && !forced;
         if (horizontal) pose.FlipX = !pose.FlipX;
         else pose.FlipY = !pose.FlipY;
         RenderPose();
@@ -197,7 +201,7 @@ internal sealed partial class LgcStudioCanvas
         var outer = point + up * (26 / ratio);
         var visible = host.contentRect;
         visible.xMin += 8; visible.yMin += 8; visible.xMax -= 8; visible.yMax -= 8;
-        if (visible.Contains(Bounds.position + outer * ratio)) return outer;
+        if (visible.Contains(ViewPoint(Bounds.position + outer * ratio))) return outer;
         // 贴图铺满画布时，把旋转柄移到框内。
         if (pose.Size.y * ratio < 55)
             return pose.Point(Vector2.up) - up * (26 / ratio);
@@ -235,8 +239,8 @@ internal sealed partial class LgcStudioCanvas
     {
         var p = ImagePoint(local);
         int hit = FindPixels(false) ? StampHit(p) : -1;
-        if (hit < 0 && draft != null) { ApplyTransform(); return; }
-        if (Checked("自动选择图层") && Bounds.Contains(local) && (hit < 0 || hit == MoveHandle) && draft == null && !forced)
+        if (hit < 0 && HasDraft) { ApplyTransform(); return; }
+        if (!doc.Multi && Checked("自动选择图层") && Bounds.Contains(local) && (hit < 0 || hit == MoveHandle) && draft == null && !forced)
         {
             int idx = (doc.Height - 1 - Mathf.Clamp((int)p.y, 0, doc.Height - 1)) * doc.Width + Mathf.Clamp((int)p.x, 0, doc.Width - 1);
             for (int k = 0; k < doc.Layers.Count; ++k)
@@ -292,9 +296,10 @@ internal sealed partial class LgcStudioCanvas
             var dir = Directions[handle];
             var size = pose.Size;
             var change = Vector2.Scale(Rotate(delta, -pose.Angle), dir);
-            if ((handle & 1) == 0 && Checked("保持比例") != shift)
+            if (uniformGroup || (handle & 1) == 0 && Checked("保持比例") != shift)
             {
-                float factor = 1 + Vector2.Dot(change, size) / size.sqrMagnitude;
+                float factor = (handle & 1) == 0 ? 1 + Vector2.Dot(change, size) / size.sqrMagnitude :
+                    1 + (dir.x != 0 ? change.x / size.x : change.y / size.y);
                 float min = Mathf.Max(box.width / size.x, box.height / size.y) * .01f;
                 float max = Mathf.Min(box.width / size.x, box.height / size.y) * 10;
                 size *= Mathf.Clamp(factor, min, max);
@@ -314,8 +319,8 @@ internal sealed partial class LgcStudioCanvas
     {
         if (!ShowBox || !FindPixels(false)) return;
         float ratio = area.width / doc.Width;
-        Vector2 Point(int i) => area.position + pose.Point(Directions[i]) * ratio;
-        Vector2 knob = area.position + Knob(ratio) * ratio;
+        Vector2 Point(int i) => ScreenPoint(area.position + pose.Point(Directions[i]) * ratio);
+        Vector2 knob = ScreenPoint(area.position + Knob(ratio) * ratio);
         Color outline = new Color(.04f, .12f, .21f, .96f), blue = new Color(.28f, .71f, 1);
         for (int pass = 0; pass < 2; pass++)
         {
@@ -324,13 +329,13 @@ internal sealed partial class LgcStudioCanvas
             Handles.DrawAAPolyLine(width, Point(0), Point(2), Point(4), Point(6), Point(0));
             Handles.DrawAAPolyLine(width, Point(1), knob);
         }
-        Vector2 center = area.position + pose.Center * ratio;
+        Vector2 center = ScreenPoint(area.position + pose.Center * ratio);
         void Dot(Vector2 p, float size, Color fill) =>
             EditorGUI.DrawRect(new Rect(p.x - size * .5f, p.y - size * .5f, size, size), fill);
         for (int i = 0; i < 8; i++)
         {
             if (!ShowHandle(i, ratio)) continue;
-            var grip = area.position + Grip(i, ratio) * ratio;
+            var grip = ScreenPoint(area.position + Grip(i, ratio) * ratio);
             Dot(grip, 9, outline);
             Dot(grip, 7, moving && handle == i ? blue : Color.white);
         }
@@ -353,11 +358,12 @@ internal sealed partial class LgcStudioCanvas
         if (hover == RotateHandle) pointer = MouseCursor.RotateArrow;
         else if (hover < 8)
         {
-            int dir = (hover + Mathf.RoundToInt(pose.Angle / 45) + 8) % 4;
+            int dir = (hover + Mathf.RoundToInt((viewAngle + pose.Angle) / 45) + 16) % 4;
+            if (flipped) dir = (6 - dir) % 4;
             pointer = dir == 0 ? MouseCursor.ResizeUpLeft : dir == 1 ? MouseCursor.ResizeVertical :
                 dir == 2 ? MouseCursor.ResizeUpRight : MouseCursor.ResizeHorizontal;
         }
-        var mouse = cursor - host.contentRect.position;
+        var mouse = screenCursor - host.contentRect.position;
         EditorGUIUtility.AddCursorRect(new Rect(mouse - Vector2.one * 6, Vector2.one * 12), pointer);
     }
 
@@ -378,6 +384,7 @@ internal sealed partial class LgcStudioCanvas
             ClearDraft();
             return;
         }
+        if (doc.Multi) { RenderGroup(); return; }
         if (pair != null) { RenderPair(); return; }
         var timer = System.Diagnostics.Stopwatch.StartNew();
         int w = doc.Width, h = doc.Height;
@@ -433,8 +440,9 @@ internal sealed partial class LgcStudioCanvas
 
     private void ClearDraft()
     {
-        if (draft != null)
+        if (HasDraft)
         {
+            batch = null;
             draft = null;
             DraftChanged?.Invoke();
             doc.Refresh();
@@ -443,7 +451,7 @@ internal sealed partial class LgcStudioCanvas
         Repaint();
     }
 
-    public bool PendingPixels => draft != null || deferredPose;
+    public bool PendingPixels => HasDraft || deferredPose;
     public bool HasTransform => PendingPixels || forced || moving;
     public void CancelTransform()
     {
@@ -459,6 +467,15 @@ internal sealed partial class LgcStudioCanvas
         FlushPose();
         if (moving) Stop();
         forced = false;
+        if (batch != null)
+        {
+            var layers = batch;
+            batch = null;
+            if (selection != null) ClearSelection();
+            InvalidateBox();
+            doc.CommitBatch(layers);
+            return;
+        }
         if (draft == null) { Repaint(); return; }
         var result = draft;
         draft = null;
@@ -472,11 +489,14 @@ internal sealed partial class LgcStudioCanvas
 
     public void LayerSwitched()
     {
+        ClearFillHover();
+        linePixels = null;
         if (!HasTransform) InvalidateBox();
     }
 
     public void SwitchPanel()
     {
+        ClearFillHover();
         Stop();
         CancelPolygon();
         directionStep = 0;

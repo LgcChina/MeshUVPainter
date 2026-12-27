@@ -45,7 +45,11 @@ internal sealed partial class LgcStudioCanvas
             default: return false;
         }
         if (!Writable() || !FindPixels(true)) return true;
-        var delta = RestrictMove(step * (large ? 10 : 1));
+        // 方向键跟随屏幕方向，整数步长仍落在贴图网格上。显式移动轴在贴图坐标中生效。
+        Vector2 local = Rotate(MirrorView(step), -viewAngle);
+        if (Choice("move-axis", "自由移动"))
+            local = Mathf.Abs(local.x) >= Mathf.Abs(local.y) ? Vector2.right * Mathf.Sign(local.x) : Vector2.up * Mathf.Sign(local.y);
+        var delta = RestrictMove(local * (large ? 10 : 1));
         if (delta.sqrMagnitude > .000001f)
         {
             pose.Center += delta;
@@ -73,8 +77,8 @@ internal sealed partial class LgcStudioCanvas
     private void DrawDirection(Rect area)
     {
         if (!Choice("move-axis", "自定义轴") || directionStep == 1 || (!hasLine && directionStep != 2)) return;
-        var from = area.min + lineA * Ratio;
-        var to = area.min + (directionStep == 2 ? ImagePoint(cursor) : lineB) * Ratio;
+        var from = ScreenPoint(area.min + lineA * Ratio);
+        var to = ScreenPoint(area.min + (directionStep == 2 ? ImagePoint(cursor) : lineB) * Ratio);
         Handles.color = new Color(0, 0, 0, .65f);
         Handles.DrawAAPolyLine(4.5f, from, to);
         Handles.color = new Color(1f, .12f, .12f);

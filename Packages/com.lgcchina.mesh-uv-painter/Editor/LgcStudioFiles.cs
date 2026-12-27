@@ -10,7 +10,7 @@ internal sealed partial class LgcStudioDocument
 {
     // 工程保存图层像素、参数和引用标识，不反序列化场景对象。固定大小块避免一次性分配整个工程。
     private const int Magic = 0x5043474c;
-    private const int Format = 5;
+    private const int Format = 10;
 
     public static Color32[] ReadSource(Texture source, int width, int height)
     {
@@ -69,13 +69,14 @@ internal sealed partial class LgcStudioDocument
         }
     }
 
-    internal static void WriteFile(string path, Action<Stream> write)
+    internal static void WriteFile(string path, Action<Stream> write) => CommitFile(path,write,true);
+    internal static void CommitFile(string path, Action<Stream> write, bool overwrite)
     {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) write(stream);
-            if (File.Exists(path)) File.Replace(temp, path, null);
+            if (overwrite && File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -128,30 +129,86 @@ internal sealed partial class LgcStudioDocument
 
     public void Recovered(string path)
     {
+        if (path != Path) fileBytes = fileTime = 0;
         Path = path;
         saved = null;
     }
 
-    public void Save(string path, bool temporary = false)
+    // 利用文档的写时复制。只捕获不可变像素/原图及单独复制的元数据，不访问活动编辑器。
+    public Action Snapshot(string path)
     {
-        WriteFile(path, stream =>
+        var write = CaptureWriter();
+        return () => WriteFile(path, write);
+    }
+
+    // 只计压缩后的字节数；不生成临时工程，也不在内存中保留第二份压缩文件。
+    private sealed class SizeCounter : Stream
+    {
+        public System.Threading.CancellationToken Token;
+        private long length;
+        public override long Length => length;
+        public override long Position { get => length; set => throw new NotSupportedException(); }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override void Write(byte[] b, int offset, int count) { Token.ThrowIfCancellationRequested(); length += count; }
+        public override void Flush() { }
+        public override int Read(byte[] b, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    public System.Threading.Tasks.Task<long> MeasureProject(System.Threading.CancellationToken token)
+    {
+        var write = CaptureWriter();
+        return System.Threading.Tasks.Task.Run(() =>
+        {
+            using var stream = new SizeCounter { Token = token };
+            write(stream);
+            return stream.Length;
+        },token);
+    }
+
+    private Action<Stream> CaptureWriter()
+    {
+        if (editing) throw new InvalidOperationException();
+        State data = state.Copy();
+        string link = Link == null ? "" : JsonUtility.ToJson(Link);
+        int width = Width, height = Height;
+        string name = Name, mainName = state.Base.MainName;
+        var main = state.Base.Main;
+        var assets = new System.Collections.Generic.Dictionary<string, byte[]>();
+        foreach (var id in AssetPaths()) if (IsPacked(id)) assets[id] = sources.Assets[id];
+        byte[][] headers = new byte[data.Layers.Count][];
+        for (int i = 0; i < headers.Length; ++i)
+        {
+            var layer = data.Layers[i];
+            layer.RampPixels = null;
+            headers[i] = RampHeader(layer.Gradient);
+        }
+        return stream =>
         {
             using var zip = new GZipStream(stream, System.IO.Compression.CompressionLevel.Fastest, true);
             using var writer = new BinaryWriter(zip);
             writer.Write(Magic);
-            // 普通工程仍按格式 4 输出，只有同向联动像素需要额外的位置向量。
-            int version = state.Layers.Exists(layer => layer.Pair?.Translation != null) ? Format : 4;
+            int version = data.Layers.Exists(layer => layer.Art?.Projection != null && layer.Art.IsText) ? Format :
+                data.Layers.Exists(layer => layer.Art?.Projection?.Extended == true) ? 9 :
+                data.Layers.Exists(layer => layer.Art?.Projection?.Curved == true) ? 8 :
+                data.Layers.Exists(layer => layer.Art?.Projection?.OrthoSize > 0) ? 7 :
+                data.Layers.Exists(layer => layer.Art?.Projection != null) ? 6 :
+                data.Layers.Exists(layer => layer.Pair?.Translation != null) ? 5 : 4;
             writer.Write(version);
-            writer.Write(Width);
-            writer.Write(Height);
-            WriteText(writer, Name);
-            writer.Write(state.Serial);
-            writer.Write(Index);
-            writer.Write(Layers.Count);
-            WriteText(writer, Link == null ? "" : JsonUtility.ToJson(Link));
+            writer.Write(width);
+            writer.Write(height);
+            WriteText(writer, name);
+            writer.Write(data.Serial);
+            writer.Write(data.Index);
+            writer.Write(data.Layers.Count);
+            WriteText(writer, link);
             var block = new byte[65536];
-            foreach (var layer in Layers)
+            for (int i = 0; i < data.Layers.Count; i++)
             {
+                var layer = data.Layers[i];
                 WriteText(writer, layer.Name);
                 WriteText(writer, layer.SourcePath ?? "");
                 writer.Write(layer.Hidden);
@@ -159,14 +216,69 @@ internal sealed partial class LgcStudioDocument
                 writer.Write((byte)layer.Mode);
                 writer.Write(layer.Pixels != null);
                 if (layer.Pixels != null) Transfer(zip, layer.Pixels, block, false);
-                WriteEffects(writer, layer, block);
+                WriteEffects(writer, layer, block, headers[i]);
                 WriteProperties(writer, layer, version);
             }
-            WriteSources(writer);
+            WriteSources(writer, mainName, main, assets);
             writer.Write(Magic);
-        });
+        };
+    }
+
+    public void Save(string path, bool temporary = false)
+    {
+        Snapshot(path)();
         if (temporary) return;
         Path = path;
+        TrackFile();
+        Saved();
+    }
+
+    // 若磁盘上的主文件被替换、删除或另行修改，自动保存不应擅自覆盖。
+    private long fileBytes, fileTime;
+    private void TrackFile()
+    {
+        var f = new FileInfo(Path);
+        fileBytes = f.Length;
+        fileTime = f.LastWriteTimeUtc.Ticks;
+    }
+
+    public void FileStamp(out long bytes, out long time) { bytes=fileBytes; time=fileTime; }
+    public void RestoreFileStamp(long bytes,long time) { fileBytes=bytes; fileTime=time; }
+
+    public Action MainSnapshot(out Action<bool> complete)
+    {
+        var path = Path;
+        long size = fileBytes, time = fileTime;
+        // 冻结撤销基线。后台写入期间若又编辑/撤销，不能误将新状态当成已保存，
+        // 也不能把磁盘上被替换的旧版本继续当成已保存。
+        var snapshot = state;
+        adjusting = null;
+        opacityIndex = -1;
+        var write = CaptureWriter();
+        long writtenBytes = 0, writtenTime = 0;
+        complete = unchanged =>
+        {
+            fileBytes = writtenBytes; fileTime = writtenTime;
+            saved = snapshot;
+            if (unchanged) referencesChanged = false;
+            Changed?.Invoke(false);
+        };
+        return () =>
+        {
+            CommitFile(path, stream =>
+            {
+                write(stream);
+                var f = new FileInfo(path);
+                if (!f.Exists || f.Length != size || f.LastWriteTimeUtc.Ticks != time)
+                    throw new IOException("Project file changed on disk.");
+            },true);
+            var result = new FileInfo(path);
+            writtenBytes = result.Length; writtenTime = result.LastWriteTimeUtc.Ticks;
+        };
+    }
+
+    private void Saved()
+    {
         referencesChanged = false;
         saved = state;
         adjusting = null;
@@ -218,6 +330,7 @@ internal sealed partial class LgcStudioDocument
         result.sources = sources;
         result.Link = model;
         result.Path = path;
+        result.TrackFile();
         result.saved = result.state = data;
         result.Refresh();
         return result;

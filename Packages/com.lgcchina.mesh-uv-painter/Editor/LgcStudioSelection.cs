@@ -125,12 +125,13 @@ internal sealed partial class LgcStudioCanvas
             else bar.ShowFeedback("选区内没有可删除的像素");
             return;
         }
-        if (draft != null) CancelTransform();
+        if (HasDraft) CancelTransform();
         doc.Delete();
     }
 
     public void ClearSelection()
     {
+        ClearFillHover();
         CancelPolygon();
         selecting = false;
         selection = null;
@@ -298,6 +299,7 @@ internal sealed partial class LgcStudioCanvas
     // 相邻边合并为线段，仅在选区改变后重建。
     private void Outline()
     {
+        ClearFillHover();
         edges.Clear();
         int w = doc.Width, h = doc.Height;
         bool Marked(int x, int y) => x >= 0 && x < w && y >= 0 && y < h && selection[(h - y - 1) * w + x];
@@ -327,12 +329,12 @@ internal sealed partial class LgcStudioCanvas
 
     private void DrawSelection(Rect area)
     {
-        if (draft != null) return;
+        if (HasDraft) return;
         float ratio = area.width / doc.Width;
         void Line(Vector2 a, Vector2 b)
         {
-            var start = area.position + a * ratio;
-            var end = area.position + b * ratio;
+            var start = ScreenPoint(area.position + a * ratio);
+            var end = ScreenPoint(area.position + b * ratio);
             Handles.color = Color.black;
             Handles.DrawAAPolyLine(3f, start, end);
             Handles.color = Color.white;
@@ -348,9 +350,9 @@ internal sealed partial class LgcStudioCanvas
             {
                 if (inside) Line(lastPoint, ImagePoint(cursor));
                 Handles.color = Color.black;
-                Handles.DrawSolidDisc(area.position + origin * ratio, Vector3.forward, 4);
+                Handles.DrawSolidDisc(ScreenPoint(area.position + origin * ratio), Vector3.forward, 4);
                 Handles.color = Color.white;
-                Handles.DrawSolidDisc(area.position + origin * ratio, Vector3.forward, 3);
+                Handles.DrawSolidDisc(ScreenPoint(area.position + origin * ratio), Vector3.forward, 3);
             }
             else Line(lastPoint, origin);
             return;

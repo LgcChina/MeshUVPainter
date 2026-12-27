@@ -1,9 +1,9 @@
 {
   "name": "com.lgcchina.mesh-uv-painter",
   "displayName": "LGC网格UV绘画工具",
-  "version": "3.2.0",
+  "version": "3.5.0",
   "unity": "2022.3",
-  "description": "Unity 编辑器网格 UV 贴图绘画工具，支持分层绘制、选区变换、对称、文字、盖印、渐变、场景预览及分层工程存档。",
+  "description": "Unity 编辑器网格 UV 贴图绘画工具，支持分层绘制、选区变换、对称、文字、盖印、渐变、3D 绘制、可编辑曲面与对称投影、高清重绘导出、场景预览及分层工程存档。",
   "author": {
     "name": "LgcChina",
     "url": "https://github.com/LgcChina"

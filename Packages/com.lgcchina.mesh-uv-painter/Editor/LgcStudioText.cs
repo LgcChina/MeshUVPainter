@@ -8,6 +8,7 @@ using ColorField = UnityEditor.UIElements.ColorField;
 
 internal sealed partial class LgcStudioCanvas
 {
+    private Action<Stamp,bool,string> projectText;
     private TextField textInput;
     private DropdownField textFont;
     private ColorField textColor;
@@ -42,7 +43,9 @@ internal sealed partial class LgcStudioCanvas
         if (create)
         {
             stamp.Center = new Vector2(doc.Width, doc.Height) * .5f;
-            stamp.Size = new Vector2(stamp.Width, stamp.Height);
+            var natural = new Vector2(stamp.Width, stamp.Height);
+            // 限制初始显示大小，而非先把可编辑原图缩到画布的三分之一。
+            stamp.Size = natural * Mathf.Min(1, Mathf.Max(1, Mathf.Min(doc.Width,doc.Height)/3) / (float)Mathf.Max(stamp.Width,stamp.Height));
             stamp.Axis = new Vector2(axisOrigin.x, doc.Height - axisOrigin.y);
             stamp.Normal = new Vector2(axisNormal.x, -axisNormal.y);
             stamp.Mirror = MirrorEnabled;
@@ -55,7 +58,8 @@ internal sealed partial class LgcStudioCanvas
             var old = doc.Current.Art;
             if (!Writable() || old == null || old.IsText) return;
             stamp.Center = old.Center;
-            stamp.Size = Vector2.Scale(new Vector2(stamp.Width, stamp.Height), new Vector2(old.Size.x/old.Width, old.Size.y/old.Height));
+            float factor = Mathf.Max(old.Width,old.Height)/(float)Mathf.Max(stamp.Width,stamp.Height);
+            stamp.Size = Vector2.Scale(new Vector2(stamp.Width,stamp.Height)*factor,new Vector2(old.Size.x/old.Width,old.Size.y/old.Height));
             stamp.Axis = old.Axis; stamp.Normal = old.Normal;
             stamp.Mirror = old.Mirror; stamp.ReflectImage = old.ReflectImage;
             stamp.Angle = old.Angle; stamp.FlipX = old.FlipX; stamp.FlipY = old.FlipY;
@@ -111,6 +115,12 @@ internal sealed partial class LgcStudioCanvas
                 stamp.FlipX = old.FlipX; stamp.FlipY = old.FlipY; stamp.Angle = old.Angle;
                 stamp.Mirror = old.Mirror; stamp.ReflectImage = old.ReflectImage;
                 stamp.Size = Vector2.Scale(stamp.Size,new Vector2(old.Size.x/old.Width,old.Size.y/old.Height));
+            }
+            if (create ? In3D : old.Projection!=null)
+            {
+                string title = create ? LgcStudioLocale.T("文本")+" · "+message.Replace('\n',' ') : doc.Current.Name;
+                projectText(stamp,create,title);
+                return;
             }
             PaintArt(stamp,create);
         }

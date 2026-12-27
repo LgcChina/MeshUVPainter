@@ -12,17 +12,27 @@ internal sealed partial class LgcStudioSettingsDialog
     private static string Folder(bool image) => EditorPrefs.GetString(Key(image),
         image ? "Assets/LGC/Tools/UV绘画/输出图片" : "Assets/LGC/Tools/UV绘画/工程文件");
     internal static bool Automatic(bool image) => EditorPrefs.GetBool(Key(image)+".Auto",false);
-    public string OutputPath(bool image, string title, string suggested, string ext)
+    private static string OutputName(string suggested)
     {
-        string folder = Path.GetFullPath(Folder(image));
-        Directory.CreateDirectory(folder);
         string name = LgcUVPainterStudioWindow.FileName(suggested).Trim().TrimEnd('.');
         if (string.IsNullOrEmpty(name)) name = "UV";
         if (name.Length > 96) name = name.Substring(0,96);
-        if (!Automatic(image)) return EditorUtility.SaveFilePanel(T(title), folder, name, ext);
+        return name;
+    }
+    public static string NextOutput(bool image,string suggested,string ext)
+    {
+        string folder=Path.GetFullPath(Folder(image));
+        string name=OutputName(suggested);
         string path = Path.Combine(folder,name + "." + ext);
         for (int i = 2; File.Exists(path); ++i) path = Path.Combine(folder,name + " (" + i + ")." + ext);
         return path;
+    }
+
+    public string OutputPath(bool image, string title, string suggested, string ext)
+    {
+        string folder=Path.GetFullPath(Folder(image));
+        Directory.CreateDirectory(folder);
+        return Automatic(image) ? NextOutput(image,suggested,ext) : EditorUtility.SaveFilePanel(T(title),folder,OutputName(suggested),ext);
     }
 
     private const string ExplorerKey = "LGC.UVStudio.AlwaysUseExplorer";

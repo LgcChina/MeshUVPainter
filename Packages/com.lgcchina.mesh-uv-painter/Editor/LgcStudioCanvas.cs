@@ -10,6 +10,7 @@ internal sealed partial class LgcStudioCanvas
     private readonly VisualElement host;
     private readonly VisualElement hint;
     private Color? backdrop;
+    private readonly VisualElement picture;
     private readonly IMGUIContainer surface;
     private readonly LgcStudioTopBar bar;
     private readonly LgcStudioToolOptions options;
@@ -40,19 +41,26 @@ internal sealed partial class LgcStudioCanvas
         hint.Add(new Label("将模型拖入此处") { name = "drop-title", pickingMode = PickingMode.Ignore });
         hint.Add(new Label("自动读取模型 UV 和主色贴图") { pickingMode = PickingMode.Ignore });
         var actions = new VisualElement { name = "start-actions", pickingMode = PickingMode.Ignore };
-        foreach (string action in new[] { "新建空白画布", "打开已有工程" })
+        foreach (string action in new[] { "新建空白画布", "打开已有工程", "恢复暂存" })
             actions.Add(new Button(() => fileCommand(action)) { name = action, text = action });
         hint.Add(actions);
         host.Add(hint);
+        picture = new VisualElement { name = "paint-picture", pickingMode = PickingMode.Ignore };
+        picture.generateVisualContent += DrawPicture;
+        host.Add(picture);
         surface = new IMGUIContainer(Draw) { name = "paint-surface", pickingMode = PickingMode.Ignore, focusable = false };
         host.Add(surface);
-        bar.DropZone(host);
+        bar.DropZone(host, () => !Projecting);
         host.RegisterCallback<PointerDownEvent>(Down);
         host.RegisterCallback<PointerMoveEvent>(Move);
         host.RegisterCallback<PointerUpEvent>(evt =>
         {
             if (evt.pointerId != capture) return;
-            cursor = evt.localPosition;
+            bool moved = (Vector2)evt.localPosition != screenCursor;
+            Track(evt.localPosition, evt.altKey, evt.shiftKey);
+            if (turning) Turn(evt.localPosition, evt.shiftKey);
+            if (moving && moved) DragTransform(ImagePoint(cursor), evt.shiftKey);
+            if (sampling) SampleColor();
             if (selecting) shapeShift = evt.shiftKey;
             Stop();
         });
@@ -60,10 +68,11 @@ internal sealed partial class LgcStudioCanvas
         host.RegisterCallback<KeyUpEvent>(evt => ShiftDrag(evt.keyCode, false));
         host.RegisterCallback<PointerCancelEvent>(_ => Stop());
         host.RegisterCallback<PointerCaptureOutEvent>(_ => Stop());
-        host.RegisterCallback<PointerLeaveEvent>(_ => { inside = false; Repaint(); });
+        host.RegisterCallback<PointerLeaveEvent>(_ => { inside = false; ClearFillHover(); Repaint(); });
         host.RegisterCallback<WheelEvent>(Wheel);
-        host.RegisterCallback<GeometryChangedEvent>(_ => Repaint());
-        bar.ResetRequested += Reset;
+        host.RegisterCallback<GeometryChangedEvent>(_ => ViewChanged());
+        bar.ResetRequested += () => { if (In3D) viewport.Frame(true); else Reset(); };
+        bar.Q<Button>("flip-view").clicked += FlipView;
         bar.ShowUV.RegisterValueChangedCallback(_ => Repaint());
         options.Q<ColorField>("uv-color").RegisterValueChangedCallback(_ => Repaint());
         options.Q<LgcStudioNumber>("uv-opacity").Changed += _ => Repaint();
@@ -76,10 +85,15 @@ internal sealed partial class LgcStudioCanvas
 
     public void Bind(LgcStudioDocument value, LgcStudioTarget model)
     {
+        ReleaseFillPreview();
+        Set3D(false);
+        if (doc != value || target != model) viewport?.ForgetView();
         Stop();
         CancelTransform();
         ClearSelection();
         if (doc != null) doc.BeforeLayerChange -= ApplyTransform;
+        linePixels = null;
+        ReleaseModifiers();
         doc = value;
         if (doc != null) doc.BeforeLayerChange += ApplyTransform;
         overlay = null;
@@ -92,7 +106,9 @@ internal sealed partial class LgcStudioCanvas
         strength = null;
         ReleaseBuffers();
         hint.style.display = doc == null ? DisplayStyle.Flex : DisplayStyle.None;
+        picture.style.display = doc == null ? DisplayStyle.None : DisplayStyle.Flex;
         surface.style.display = doc == null ? DisplayStyle.None : DisplayStyle.Flex;
+        SyncViewButtons();
         Reset();
         // Unity 在面板没有焦点元素时把键盘事件交给窗口外层，首次绑定后让画布直接接收快捷键。
         if (doc != null && host.focusController?.focusedElement == null) host.Focus();
@@ -112,8 +128,17 @@ internal sealed partial class LgcStudioCanvas
         Repaint();
     }
 
+    public bool Busy => Projecting || modelStroke || capture >= 0 || drawing || moving || selecting || gradientDragging || axisDrag >= 0 || PendingPixels;
     private bool framed;
-    public void Reset() { framed = false; offset = Vector2.zero; zoom = 1; Repaint(); }
+    public void Reset()
+    {
+        if (capture >= 0) return;
+        framed = flipped = false;
+        viewAngle = 0;
+        offset = Vector2.zero;
+        zoom = 1;
+        ViewChanged();
+    }
 
     public void ToggleFocus()
     {
@@ -124,7 +149,7 @@ internal sealed partial class LgcStudioCanvas
         var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
         void Include(Vector2 p) { min = Vector2.Min(min, p); max = Vector2.Max(max, p); }
 
-        if (HasTransform && pose.Size.x > 0)
+        if ((HasTransform || doc.Multi && FindPixels(false)) && pose.Size.x > 0)
         {
             for (int i = 0; i < Directions.Length; i += 2) Include(pose.Point(Directions[i]));
         }
@@ -158,14 +183,22 @@ internal sealed partial class LgcStudioCanvas
         if (max.x < min.x || panel.width <= 24 || panel.height <= 24)
         { bar.ShowFeedback("没有可聚焦的内容"); return; }
         float fit = Mathf.Min((panel.width - 24) / w, (panel.height - 24) / h);
-        float scale = Mathf.Min((panel.width - 24) / Mathf.Max(1, max.x - min.x),
-            (panel.height - 24) / Mathf.Max(1, max.y - min.y));
+        var u = ViewDelta(new Vector2(max.x - min.x, 0));
+        var v = ViewDelta(new Vector2(0, max.y - min.y));
+        float scale = Mathf.Min((panel.width - 24) / Mathf.Max(1, Mathf.Abs(u.x) + Mathf.Abs(v.x)),
+            (panel.height - 24) / Mathf.Max(1, Mathf.Abs(u.y) + Mathf.Abs(v.y)));
         zoom = Mathf.Clamp(scale / Mathf.Max(.001f, fit), .2f, 32f);
-        offset = (new Vector2(w, h) - min - max) * (.5f * Ratio);
+        offset = ViewDelta(new Vector2(w, h) - min - max) * (.5f * Ratio);
         framed = true;
-        Repaint();
+        ViewChanged();
     }
-    public void Repaint() => surface.MarkDirtyRepaint();
+    public void Repaint()
+    {
+        if (In3D) viewport.Invalidate();
+        picture.MarkDirtyRepaint();
+        surface.MarkDirtyRepaint();
+    }
+
     private int Number(string key) => options.Q<LgcStudioNumber>(key).Value;
     private bool Checked(string key) => options.Q<Toggle>(key).value;
     private bool Choice(string key, string value) => options.Q(key).Q<Button>(value).ClassListContains("selected");
@@ -190,27 +223,35 @@ internal sealed partial class LgcStudioCanvas
         if (doc == null || Event.current.type != EventType.Repaint || !doc.Preview) return;
         var area = Bounds;
         area.position -= host.contentRect.position;
-        // 辅助底色仅在画布下方绘制，模型预览、取色和 PNG 始终使用真实 Alpha。
-        if (backdrop.HasValue)
-        {
-            EditorGUI.DrawRect(area, backdrop.Value);
-            GUI.DrawTexture(area, doc.Preview, ScaleMode.StretchToFill, true);
-        }
-        else EditorGUI.DrawTextureTransparent(area, doc.Preview, ScaleMode.StretchToFill);
+        drawView = ViewMatrix(area.center);
         var prev = Handles.color;
         if (bar.ShowUV.value && target != null && target.Mesh)
         {
             if (overlay == null) overlay = new LgcMeshUVOverlayDrawer(target.UV);
             overlay.SetTriangles(visibleUV ?? target.Active, onlyVisible ? null : target.Other, pickedUV);
-            overlay.Draw(area, options.Q<ColorField>("uv-color").value, Number("uv-opacity") / 100f, PaintingBoundary());
+            overlay.Draw(area, options.Q<ColorField>("uv-color").value, Number("uv-opacity") / 100f, PaintingBoundary(), drawView);
+        }
+        if (Projecting)
+        {
+            DrawSelection(area);
+            Handles.color=prev;
+            return;
         }
         DrawAxis(area);
         DrawGradient(area);
         DrawSelection(area);
         if (tool() == "选择") { DrawTransform(area); DrawDirection(area); }
-        if (inside && !pan && (tool() == "画笔" || tool() == "橡皮"))
+        if (inside && !pan && !drawing && (rotationKey != KeyCode.None || turning || CanSample && (altHeld || sampling)))
         {
-            Vector2 point = cursor - host.contentRect.position;
+            var mouse = screenCursor - host.contentRect.position;
+            EditorGUIUtility.AddCursorRect(new Rect(mouse - Vector2.one * 7, Vector2.one * 14),
+                turning || rotationKey != KeyCode.None ? MouseCursor.RotateArrow : MouseCursor.ArrowPlus);
+            if (!turning && rotationKey == KeyCode.None) DrawSample(mouse);
+        }
+        else if (inside && !pan && (tool() == "画笔" || tool() == "橡皮"))
+        {
+            Vector2 point = screenCursor - host.contentRect.position;
+            if (!drawing && shiftHeld && CanLine && Bounds.Contains(cursor)) DrawLineHint(area);
             float r = Radius(tool() == "橡皮" ? "eraser" : "brush") * area.width / doc.Width;
             Handles.color = new Color(0, 0, 0, .75f);
             Handles.DrawWireDisc(point, Vector3.forward, r + 1);
@@ -226,8 +267,9 @@ internal sealed partial class LgcStudioCanvas
         float next = Mathf.Clamp(zoom * Mathf.Pow(1.1f, -evt.delta.y), .2f, 32f);
         offset += (evt.localMousePosition - Bounds.center) * (1 - next / zoom);
         zoom = next;
+        screenCursor = evt.localMousePosition;
         evt.StopPropagation();
-        Repaint();
+        ViewChanged();
     }
 
     private float Radius(string prefix)
@@ -246,6 +288,7 @@ internal sealed partial class LgcStudioCanvas
     private bool PixelWritable()
     {
         if (!Writable()) return false;
+        if (doc.Current.Art?.Projection != null) { bar.ShowFeedback(ProjectedLayerHint); return false; }
         if (doc.Current.Art?.IsText != true) return true;
         bar.ShowFeedback("文字层受保护，请右键图层选择“应用图层为像素”后再绘画");
         return false;
@@ -254,15 +297,22 @@ internal sealed partial class LgcStudioCanvas
     private void Down(PointerDownEvent evt)
     {
         if (capture != -1 || doc == null || !host.enabledInHierarchy) return;
-        cursor = evt.localPosition;
+        Track(evt.localPosition, evt.altKey, evt.shiftKey);
         int right = evt.button == 1 ? RightButton?.Invoke() ?? 0 : 0;
         bool panning = evt.button == 2 || right == 2;
-        if (!panning && ((evt.button != 0 && right != 1) || ((right == 1 || tool() != "选择" && tool() != "选区") && !Bounds.Contains(cursor)))) return;
+        if (!panning && Projecting)
+        {
+            evt.StopPropagation(); evt.PreventDefault(); return;
+        }
+        bool rotateView = evt.button == 0 && rotationKey != KeyCode.None;
+        if (!rotateView && !panning && ((evt.button != 0 && right != 1) || ((right == 1 || tool() != "选择" && tool() != "选区") && !Bounds.Contains(cursor)))) return;
         pressedMask = 1 << evt.button;
         host.Focus();
         evt.StopPropagation();
         evt.PreventDefault();
-        if (panning) { pan = true; last = cursor; }
+        if (panning) { pan = true; last = screenCursor; }
+        else if (rotateView) { turning = true; turnStart = screenCursor; turnAngle = viewAngle; }
+        else if (evt.button == 0 && evt.altKey && CanSample) { sampling = true; SampleColor(); }
         else if (right == 1)
         {
             CancelPolygon();
@@ -280,11 +330,20 @@ internal sealed partial class LgcStudioCanvas
             else if (tool() == "选择") BeginTransform(cursor);
             else if (tool() == "选区") StartSelection(evt);
             else if (tool() == "渐变") BeginGradient(Pixel(cursor));
-            else if (tool() == "画笔" || tool() == "橡皮" || tool() == "填充") StartPaint(Pixel(cursor));
+            else if (CanSample)
+            {
+                var point = Pixel(cursor);
+                if (evt.shiftKey && CanLine)
+                {
+                    StartPaint(linePoint);
+                    if (drawing) { Stroke(point); EndStroke(); }
+                }
+                else StartPaint(point);
+            }
 
         }
         Repaint();
-        if (pan || drawing || moving || selecting || gradientDragging || axisDrag >= 0)
+        if (turning || sampling || pan || drawing || moving || selecting || gradientDragging || axisDrag >= 0)
         {
             capture = evt.pointerId;
             host.CapturePointer(capture);
@@ -300,16 +359,19 @@ internal sealed partial class LgcStudioCanvas
 
     private void Move(PointerMoveEvent evt)
     {
-        cursor = evt.localPosition;
-        inside = true;
         if (doc == null) return;
+        Track(evt.localPosition, evt.altKey, evt.shiftKey);
+        if (inside && !evt.altKey && rotationKey==KeyCode.None && CanHighlight) HoverFill(Pixel(cursor));
+        else ClearFillHover();
         if (capture == evt.pointerId)
         {
             if ((evt.pressedButtons & pressedMask) == 0) { Stop(); return; }
-            if (pan) { offset += cursor - last; last = cursor; }
+            if (pan) { offset += screenCursor - last; last = screenCursor; cursor = Unview(screenCursor); }
+            if (turning) Turn(screenCursor, evt.shiftKey);
+            if (sampling) SampleColor();
             if (selecting) shapeShift = evt.shiftKey;
             if (selecting && lasso) TraceLasso();
-            if (drawing) Stroke(Pixel(cursor));
+            if (drawing) SmoothStroke(Pixel(cursor));
             if (axisDrag >= 0) MoveAxis(cursor);
             if (gradientDragging) MoveGradient(Pixel(cursor));
             if (moving) DragTransform(ImagePoint(cursor), evt.shiftKey);
@@ -320,9 +382,11 @@ internal sealed partial class LgcStudioCanvas
 
     public void Stop()
     {
+        viewport?.Stop();
         int id = capture;
         capture = -1;
-        bool end = drawing;
+        turning = sampling = false;
+        if (drawing) EndStroke();
         if (selecting) EndSelection();
         if (gradientDragging) EndGradient();
         FlushPose();
@@ -330,7 +394,6 @@ internal sealed partial class LgcStudioCanvas
         pan = drawing = moving = false;
         initial = null;
         if (id >= 0 && host.HasPointerCapture(id)) host.ReleasePointer(id);
-        if (end) doc.EndPixels();
 
         Repaint();
     }
@@ -409,6 +472,7 @@ internal sealed partial class LgcStudioCanvas
             return;
         }
         drawing = true;
+        smooth = Number(prefix + "-smooth") * .01f;
         last = p;
         radius = Radius(prefix);
         hardness = Number(prefix + "-hardness") / 100f;
@@ -468,23 +532,27 @@ internal sealed partial class LgcStudioCanvas
                 byte coverage = (byte)Mathf.RoundToInt(255 * alpha * opacity);
                 if (coverage <= strength[i]) continue;
                 strength[i] = coverage;
-                var before = initial == null ? default : initial[i];
-                if (erase)
-                {
-                    before.a = (byte)((before.a * (255 - coverage) + 127) / 255);
-                    pixels[i] = before.a == 0 ? default : before;
-                }
-                else if (alphaLock)
-                {
-                    if (before.a == 0) continue;
-                    Color32 ink = Color32.Lerp(before, color, coverage * color.a / 65025f);
-                    ink.a = before.a;
-                    pixels[i] = ink;
-                }
-                else pixels[i] = LgcStudioDocument.Over(before, color, coverage / 255f);
-                TagPaint(i);
+                PaintPixel(i,coverage,pixels);
             }
+    }
 
+    private void PaintPixel(int i,byte coverage,Color32[] pixels)
+    {
+        var before = initial == null ? default : initial[i];
+        if (erase)
+        {
+            before.a = (byte)((before.a * (255 - coverage) + 127) / 255);
+            pixels[i] = before.a == 0 ? default : before;
+        }
+        else if (alphaLock)
+        {
+            if (before.a == 0) return;
+            Color32 ink = Color32.Lerp(before, color, coverage * color.a / 65025f);
+            ink.a = before.a;
+            pixels[i] = ink;
+        }
+        else pixels[i] = LgcStudioDocument.Over(before, color, coverage / 255f);
+        TagPaint(i);
     }
 
     private void Fill(int seed, bool whole, bool byPaint, bool[] visited)

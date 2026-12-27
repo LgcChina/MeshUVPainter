@@ -29,6 +29,7 @@ internal sealed partial class LgcStudioPanels
     private readonly VisualElement backdropRow = new VisualElement { name = "canvas-backdrop" };
     private readonly Button delete = new Button { name = "delete-layer", tooltip = "删除当前图层" };
     public string CurrentLayer => document?.Current.Name ?? "未选择图层";
+    public bool HasExportArt(int scope) => document?.HasExportArt(scope)==true;
     public bool BaseVisible => document != null && !document.Layers[document.Layers.Count - 1].Hidden;
     public int VisiblePaintCount
     {
@@ -121,7 +122,11 @@ internal sealed partial class LgcStudioPanels
     {
         var controls = new VisualElement { name = "layer-options" };
         var mode = new VisualElement { name = "blend-row" };
-        mode.Add(new Label("混合模式"));
+        var caption = new Label("混合模式");
+        mode.Add(caption);
+        // 窄栏优先完整显示模式名称；按钮提示仍说明控件用途。
+        mode.RegisterCallback<GeometryChangedEvent>(e =>
+            caption.style.display = e.newRect.width < 162 ? DisplayStyle.None : DisplayStyle.Flex);
         blend.Add(modeName);
         blend.Add(new Image
         {
@@ -144,21 +149,39 @@ internal sealed partial class LgcStudioPanels
         layers.Add(controls);
         layers.Add(list);
         backdropRow.AddToClassList("layer-row");
-        backdropRow.tooltip = "只影响画布显示，不影响模型预览或导出";
+        backdropRow.tooltip = "仅影响工具内 2D 和 3D 背景，不写入贴图或场景";
+        var defaultBackdrop = new Color(.25f, .25f, .25f);
         var swatch = new UnityEditor.UIElements.ColorField
         {
-            name = "backdrop-color", value = new Color(.25f, .25f, .25f), hdr = false, showAlpha = false
+            name = "backdrop-color", value = defaultBackdrop, hdr = false, showAlpha = false
         };
         bool shown = false;
         var eye = IconButton("显示或隐藏", "scenevis_hidden_hover", null);
+        bool transparent = false;
         void ShowBackdrop(bool visible)
         {
             shown = visible;
             eye.Q<Image>().image = EditorGUIUtility.FindTexture(visible ? "scenevis_visible_hover" : "scenevis_hidden_hover");
-            BackdropChanged?.Invoke(visible ? (Color?)swatch.value : null);
+            BackdropChanged?.Invoke(visible ? (Color?)swatch.value : transparent ? (Color?)Color.clear : null);
         }
         eye.clicked += () => ShowBackdrop(!shown);
         swatch.RegisterValueChangedCallback(_ => ShowBackdrop(true));
+        backdropRow.RegisterCallback<PointerDownEvent>(e =>
+        {
+            if (e.button != 1) return;
+            e.StopPropagation(); e.PreventDefault();
+            popup.Open(eye, menu =>
+            {
+                menu.AddItem("恢复默认辅助色", shown && swatch.value == defaultBackdrop, () =>
+                {
+                    transparent = false;
+                    swatch.SetValueWithoutNotify(defaultBackdrop);
+                    ShowBackdrop(true);
+                });
+                menu.AddItem("设置为透明（棋盘格）", !shown && transparent, () => { transparent = true; ShowBackdrop(false); });
+            }, e.position);
+        }, TrickleDown.TrickleDown);
+        backdropRow.RegisterCallback<ContextClickEvent>(e => { e.PreventDefault(); e.StopPropagation(); });
         backdropRow.Add(eye);
         backdropRow.Add(swatch);
         backdropRow.Add(new Label("辅助底色"));
@@ -196,7 +219,7 @@ internal sealed partial class LgcStudioPanels
         }
         for (int i = 0; i < value.Layers.Count; i++) list.Add(Layer(value.Layers[i], i));
         list.Add(backdropRow);
-        SelectLayer(list.contentContainer[value.Index]);
+        SyncSelection();
         add.SetEnabled(value.CanAdd);
         add.tooltip = T(value.CanAdd ? "新建图层" : "已达到当前尺寸的图层上限");
     }
@@ -204,20 +227,13 @@ internal sealed partial class LgcStudioPanels
     public void SyncSelection()
     {
         var row = list.contentContainer[document.Index];
-        if (row != selected) SelectLayer(row);
-    }
-
-    private void SelectLayer(VisualElement row)
-    {
-        int index = list.contentContainer.IndexOf(row);
-        if (index < 0) return;
-        if (document.Index != index)
-        {
-            document.Select(index);
-            if (selected == row) return;
-        }
         selected = row;
-        Select(row);
+        for (int i = 0; i < document.Layers.Count; i++)
+        {
+            var item = list.contentContainer[i];
+            item.EnableInClassList("chosen", document.Selected(i));
+            item.EnableInClassList("primary-layer", document.Multi && i == document.Index);
+        }
         var settings = document.Current;
         modeName.text = T(settings.Mode.ToString());
         SyncOpacity();
@@ -226,6 +242,12 @@ internal sealed partial class LgcStudioPanels
         UpdateLayerStatus();
         SyncAsset();
         
+    }
+
+    private void SelectLayer(VisualElement row)
+    {
+        int index = list.contentContainer.IndexOf(row);
+        if (index >= 0) document.Select(index);
     }
 
     private void SyncOpacity()
@@ -253,7 +275,10 @@ internal sealed partial class LgcStudioPanels
     private void UpdateLayerStatus()
     {
         var layer = document.Current;
-        layerStatus.tooltip = T("当前图层：") + LayerName(layer.Name) + T(layer.Locked ? "（锁定）" : layer.Hidden ? "（隐藏）" : "");
+        int count = 0;
+        if (document.Multi)
+            for (int i = 0; i < document.Layers.Count; i++) if (document.Selected(i)) count++;
+        layerStatus.tooltip = (count > 1 ? T("多选") + " × " + count + "  ·  " : "") + T("当前图层：") + LayerName(layer.Name) + T(layer.Locked ? "（锁定）" : layer.Hidden ? "（隐藏）" : "");
         FitLayerName();
     }
 
@@ -285,6 +310,15 @@ internal sealed partial class LgcStudioPanels
             () => document.Visibility(index));
         row.Add(eye);
         var item = new Button(() => SelectLayer(row));
+        item.RegisterCallback<PointerDownEvent>(evt =>
+        {
+            if (evt.button != 0 || (!evt.shiftKey && !evt.ctrlKey && !evt.commandKey)) return;
+            evt.StopImmediatePropagation();
+            evt.PreventDefault();
+            finishRename?.Invoke(true);
+            item.Focus();
+            document.SelectRange(index, evt.ctrlKey || evt.commandKey, evt.shiftKey);
+        }, TrickleDown.TrickleDown);
         item.AddToClassList("layer-item");
         item.Add(LayerThumb(settings));
         var label = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
@@ -292,7 +326,7 @@ internal sealed partial class LgcStudioPanels
         void RefreshName()
         {
             label.text = LayerName(document.Layers[index].Name);
-            item.tooltip = settings.Locked ? T("主色底图已锁定") : label.text + "\n" + T("双击重命名图层");
+            item.tooltip = settings.Locked ? T("主色底图已锁定") : label.text + "\n" + T("双击重命名图层") + "\n" + T("Ctrl 多选，Shift 连选，V 批量变换");
         }
         RefreshName();
         EffectIcons(item, settings);
@@ -316,7 +350,7 @@ internal sealed partial class LgcStudioPanels
 
         row.RegisterCallback<PointerDownEvent>(evt =>
         {
-            if (evt.target != item || evt.button != 0 || evt.clickCount != 2 || pressed != null) return;
+            if (evt.shiftKey || evt.ctrlKey || evt.commandKey || evt.target != item || evt.button != 0 || evt.clickCount != 2 || pressed != null) return;
             evt.StopImmediatePropagation();
             evt.PreventDefault();
             finishRename?.Invoke(true);

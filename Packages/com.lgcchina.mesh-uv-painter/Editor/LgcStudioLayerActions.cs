@@ -41,6 +41,7 @@ internal sealed partial class LgcStudioDocument
         var image = Current.Visible;
         Record(false);
         ClearEffects(Current, image);
+        ResetRange();
         Finish(true);
     }
 
@@ -59,10 +60,12 @@ internal sealed partial class LgcStudioDocument
         if (editing || !CanAdd) return;
         Record(false);
         var copy = Current.Copy();
+        copy.ExportKey = new object();
         copy.Name = LayerName(copy.Name) + " · " + T("副本");
         copy.Locked = copy.Hidden = false;
         copy.RampPixels = null;
         state.Layers.Insert(Index, copy);
+        ResetRange();
         Finish(true);
     }
 
@@ -88,6 +91,7 @@ internal sealed partial class LgcStudioDocument
         state.Layers.RemoveAt(Index);
         ClearEffects(Current, image);
         Current.Opacity = 100;
+        ResetRange();
         Finish(true);
     }
 
@@ -109,6 +113,7 @@ internal sealed partial class LgcStudioDocument
             ClearEffects(Current, left);
         }
         state.Layers.Insert(Index, new Layer { Pixels = image, Name = title });
+        ResetRange();
         Finish(true);
     }
 

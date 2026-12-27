@@ -50,7 +50,7 @@ internal sealed class LgcMeshUVOverlayDrawer
         else SetLines(picked, ref pickedFaces, ref pickedLines);
     }
 
-    public void Draw(Rect area, Color color, float alpha, Vector3[] boundary)
+    public void Draw(Rect area, Color color, float alpha, Vector3[] boundary, Matrix4x4 view)
     {
         if (area.width <= 0 || area.height <= 0 ||
             (activeLines == null && referenceLines == null && pickedLines == null && boundary == null)) return;
@@ -59,11 +59,12 @@ internal sealed class LgcMeshUVOverlayDrawer
         Handles.BeginGUI();
         try
         {
-            GUI.BeginClip(area);
+            bool clip = view.isIdentity;
+            if (clip) GUI.BeginClip(area);
             try
             {
-                // BeginClip 已将原点移至画布左上角，矩阵仅负责缩放。
-                Handles.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(area.width, area.height, 1));
+                // 旋转后使用外层画布的裁剪，UV 与贴图共用同一视图矩阵。
+                Handles.matrix = previousMatrix * (clip ? Matrix4x4.identity : view * Matrix4x4.Translate(area.position)) * Matrix4x4.Scale(new Vector3(area.width, area.height, 1));
                 float opacity = Mathf.Clamp01(alpha);
                 if (referenceLines != null && opacity > 0)
                 {
@@ -92,7 +93,7 @@ internal sealed class LgcMeshUVOverlayDrawer
                     Handles.DrawLines(boundary);
                 }
             }
-            finally { GUI.EndClip(); }
+            finally { if (clip) GUI.EndClip(); }
         }
         finally
         {

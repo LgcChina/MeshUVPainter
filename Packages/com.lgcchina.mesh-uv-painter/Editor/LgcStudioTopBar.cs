@@ -69,6 +69,19 @@ internal sealed class LgcStudioTopBar : VisualElement
             { popup.Close(); FileRequested?.Invoke("保存工程"); }
         });
         Add(spacer);
+        var flipView = AddButton("flip-view", "水平翻转视图", null);
+        flipView.AddToClassList("history");
+        AddGlyph(flipView, pen =>
+        {
+            pen.MoveTo(new Vector2(8, 1)); pen.LineTo(new Vector2(8, 15));
+            foreach (int side in new[] { -1, 1 })
+            {
+                pen.MoveTo(new Vector2(8 + side * 2, 3));
+                pen.LineTo(new Vector2(8 + side * 6, 13));
+                pen.LineTo(new Vector2(8 + side * 2, 13));
+                pen.ClosePath();
+            }
+        });
         var reset = AddButton("reset-view", "重置视图", () => ResetRequested?.Invoke());
         reset.AddToClassList("switch");
         var resetIcon = icon("重置视图");
@@ -82,7 +95,7 @@ internal sealed class LgcStudioTopBar : VisualElement
         var preview = AddSwitch("scene-preview", "实时预览", "在 Unity 场景视图中实时预览", DrawEye);
         preview.clicked += () => { preview.ToggleInClassList("selected"); PreviewChanged?.Invoke(); };
         RegisterCallback<GeometryChangedEvent>(evt =>
-            EnableInClassList("compact", evt.newRect.width < 890f));
+            EnableInClassList("compact", evt.newRect.width < 935f));
     }
 
     private Button AddButton(string id, string hint, Action clicked)
@@ -98,6 +111,8 @@ internal sealed class LgcStudioTopBar : VisualElement
         divider.AddToClassList("divider");
         Add(divider);
     }
+
+    public void OpenViewMenu(Button owner, Action<LgcStudioMenu> populate) => popup.Open(owner, populate);
 
     private void AddMenu(string title, string hint, Texture2D image, Action<LgcStudioMenu> populate)
     {
@@ -135,7 +150,7 @@ internal sealed class LgcStudioTopBar : VisualElement
         return button;
     }
 
-    public void DropZone(VisualElement element)
+    public void DropZone(VisualElement element, Func<bool> allow = null)
     {
         GameObject Dragged()
         {
@@ -148,14 +163,14 @@ internal sealed class LgcStudioTopBar : VisualElement
         }
         element.RegisterCallback<DragUpdatedEvent>(evt =>
         {
-            if (!enabledInHierarchy || !Dragged()) return;
+            if (!enabledInHierarchy || allow?.Invoke() == false || !Dragged()) return;
             DragAndDrop.visualMode = DragAndDropVisualMode.Link;
             evt.StopPropagation();
         });
         element.RegisterCallback<DragPerformEvent>(evt =>
         {
             var go = Dragged();
-            if (!enabledInHierarchy || !go) return;
+            if (!enabledInHierarchy || allow?.Invoke() == false || !go) return;
             DragAndDrop.AcceptDrag();
             evt.StopPropagation();
             popup.Close();
@@ -282,6 +297,7 @@ internal sealed class LgcStudioTopBar : VisualElement
         target.tooltip = root && current?.Renderer ? root.name + " / " + PathOf(root, current.Renderer) : T("将模型拖到此处或画布");
         ((Label)material[1]).text = current == null || !current.Material ? T("材质槽") : current.Slot + " · " + current.Material.name;
         material.tooltip = current != null && current.Renderer && current.Material ? current.Label : T("选择模型后读取材质主色贴图");
+        this.Q<Button>("flip-view").SetEnabled(doc != null);
         ImageSize = doc == null ? Vector2Int.zero : new Vector2Int(doc.Width, doc.Height);
         TextureName = doc?.Name;
         dimensions.text = doc == null ? "" : $"{ImageSize.x} × {ImageSize.y} px";
@@ -290,7 +306,7 @@ internal sealed class LgcStudioTopBar : VisualElement
 
     private void FileMenu(LgcStudioMenu menu)
     {
-        foreach (string command in new[] { "新建工程", "新建空白画布", "打开已有工程", "保存工程", "工程另存", "定位工程路径" })
+        foreach (string command in new[] { "新建工程", "新建空白画布", "打开已有工程", "恢复暂存", "保存工程", "工程另存", "定位工程路径" })
             menu.AddItem(command, false, () => FileRequested?.Invoke(command));
         menu.AddSeparator();
         menu.AddItem("导出贴图", false, () => ExportRequested?.Invoke());
@@ -305,9 +321,11 @@ internal sealed class LgcStudioTopBar : VisualElement
         menu.AddItem("语言 / Language / 言語…", false, () => SettingsRequested?.Invoke("语言"));
         Entry("快捷键");
         Entry("绘制精度");
+        Entry("自动保存");
         Entry("杂项");
         menu.AddSeparator();
         Entry("工程信息");
+        Entry("使用协议");
         Entry("关于作者");
         Entry("赞助");
     }

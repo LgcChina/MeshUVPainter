@@ -11,6 +11,8 @@ internal sealed partial class LgcStudioDocument : IDisposable
     {
         public string Name;
         public string SourcePath;
+        // 撤销快照浅拷贝时沿用；新建或复制层另起标识，不持有像素、不写入文件。
+        public object ExportKey = new object();
         public bool Locked, Hidden;
         public int Opacity = 100;
         public Blend Mode;
@@ -28,11 +30,14 @@ internal sealed partial class LgcStudioDocument : IDisposable
     {
         public List<Layer> Layers = new List<Layer>();
         public int Index;
+        // 多选只在编辑会话及撤销记录中传递，不改变工程格式。0 表示只有当前层。
+        public ulong Selection;
+        public int Anchor = -1;
         public int Serial = 1;
         public BaseSource Base = new BaseSource();
         public State Copy()
         {
-            var next = new State { Index = Index, Serial = Serial, Base = Base };
+            var next = new State { Index = Index, Serial = Serial, Base = Base, Selection = Selection, Anchor = Anchor };
             foreach (var item in Layers) next.Layers.Add(item.Copy());
             return next;
         }
@@ -104,14 +109,50 @@ internal sealed partial class LgcStudioDocument : IDisposable
         BeforeLayerChange = SelectionChanged = null;
     }
 
-    public void Select(int index)
+    public bool Multi => state.Selection != 0;
+    public bool Selected(int index) => index == Index || (state.Selection & (1UL << index)) != 0;
+    private bool Selectable(int index) => !Layers[index].Locked && !Layers[index].Hidden;
+    public void Select(int index) => SelectRange(index, false, false);
+
+    public void SelectRange(int index, bool toggle, bool range)
     {
-        if (index == Index) return;
+        if (editing || (uint)index >= Layers.Count) return;
+        if (!range && !toggle && !Multi && index == Index) { state.Anchor = index; return; }
+        if ((range || toggle) && !Selectable(index)) return;
+        int anchor = state.Anchor < 0 || !Selectable(state.Anchor) ? Index : state.Anchor;
+        ulong bits = 0;
+        if (toggle && Selectable(Index)) bits = Multi ? state.Selection : 1UL << Index;
+        if (range)
+        {
+            for (int i = Math.Min(anchor, index); i <= Math.Max(anchor, index); i++)
+                if (Selectable(i)) bits |= 1UL << i;
+        }
+        else
+        {
+            if (toggle && Selected(index))
+            {
+                if (!Multi) return;
+                bits &= ~(1UL << index);
+                index = Index;
+                if ((bits & (1UL << index)) == 0)
+                    for (index = 0; (bits & (1UL << index)) == 0; ++index) { }
+            }
+            else bits |= 1UL << index;
+            anchor = index;
+        }
         BeforeLayerChange?.Invoke();
         adjusting = null;
+        state.Selection = bits == (1UL << index) ? 0 : bits;
         state.Index = index;
+        state.Anchor = anchor;
         opacityIndex = -1;
         SelectionChanged?.Invoke();
+    }
+
+    private void ResetRange()
+    {
+        state.Selection = 0;
+        state.Anchor = state.Index;
     }
 
     private void Record(bool applyTransform = true)
@@ -128,6 +169,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
 
     private void Trim()
     {
+        // 多层变换可能单步超过历史预算，仍保证最后一步可以撤销。
         // 每个像素数组只计一次，包括裁剪后的盖印原图与渐变覆盖范围。
         var seen = new HashSet<Array>();
         long bytes = 0;
@@ -145,7 +187,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         for (int i = undo.Count - 1; i >= 0; --i)
         {
             foreach (var layer in undo[i].Layers) Count(layer);
-            if (undo.Count - i <= 50 && bytes <= Budget) continue;
+            if (i == undo.Count - 1 || undo.Count - i <= 50 && bytes <= Budget) continue;
             undo.RemoveRange(0, i + 1);
             break;
         }
@@ -196,6 +238,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         }
         state.Layers.Insert(0, new Layer { Name = name, Pixels = pixels, Art = art, SourcePath = sourcePath });
         state.Index = 0;
+        ResetRange();
         Finish(true);
     }
 
@@ -216,6 +259,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         Record();
         state.Layers.RemoveAt(Index);
         state.Index = Mathf.Min(Index, Mathf.Max(0, Layers.Count - 2));
+        ResetRange();
         Finish(true);
     }
 
@@ -229,6 +273,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         state.Layers.RemoveAt(Index);
         state.Layers.Insert(before, item);
         state.Index = before;
+        ResetRange();
         Finish(true);
     }
 
@@ -237,6 +282,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         if (editing) return;
         Record();
         Layers[index].Hidden = !Layers[index].Hidden;
+        if (Selected(index)) ResetRange();
         Finish(true);
     }
 
@@ -248,7 +294,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         Finish(true);
     }
 
-    public void SetOpacity(int value, Color32[] draft)
+    public void SetOpacity(int value, Color32[] draft, Layer[] batch)
     {
         value = Mathf.Clamp(value, 0, 100);
         if (editing || Current.Locked || Current.Opacity == value) return;
@@ -259,7 +305,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         opacityTime = now;
         Current.Opacity = value;
         Trim();
-        ShowDraft(draft, new RectInt(0, 0, Width, Height));
+        ShowDraft(draft, Full, batch);
         Changed?.Invoke(false);
     }
 
@@ -292,11 +338,44 @@ internal sealed partial class LgcStudioDocument : IDisposable
     }
 
     // 变换草稿只参与画布合成。确认时接管草稿数组，历史仍引用未改动的原图。
-    public void ShowDraft(Color32[] draft, RectInt region)
+    public void ShowDraft(Color32[] draft, RectInt region, Layer[] batch = null)
     {
         if (region.width < 1 || region.height < 1) return;
-        Composite(Preview, region, 0, 0, draft);
+        Composite(Preview, region, 0, 0, draft, batch);
         Preview.Apply(false, false);
+    }
+
+    // 浮图单独绘制，回编时只在预览纹理中略过原层。无需创建整张透明草稿或更改图层状态。
+    public void PreviewWithoutCurrent()
+    {
+        CompositeLarge(Preview, Full, 0, 0, null, null, omitCurrent: true);
+        Preview.Apply(false, false);
+    }
+
+    public bool CanStoreArt(Stamp stamp, bool create)
+    {
+        long bytes = stamp.Image.LongLength * 4;
+        for (int i = 0; i < Layers.Count; ++i)
+            if (create || i != Index) bytes += (Layers[i].Art?.Image?.LongLength ?? 0) * 4;
+        return bytes <= LayerBudget;
+    }
+
+    public void CommitBatch(Layer[] batch)
+    {
+        Record(false);
+        for (int i = 0; i < batch.Length; i++)
+        {
+            var result = batch[i];
+            if (result == null) continue;
+            var layer = Layers[i];
+            layer.Pixels = result.Pixels;
+            layer.Pair = result.Pair;
+            layer.Art = result.Art;
+            DiscardEmptyPair(layer);
+        }
+        // 预览已经包含每层最终像素。一次刷新图层列表以更新全部缩略图。
+        Trim();
+        Changed?.Invoke(true);
     }
 
     public void CommitDraft(Color32[] pixels, Stamp art, Symmetry pair = null)
@@ -353,25 +432,26 @@ internal sealed partial class LgcStudioDocument : IDisposable
     private Color32[] compositeBuffer;
 
     // 大区域按横条并行合成，Unity 纹理只在主线程批量写入。
-    private void CompositeLarge(Texture2D output, RectInt rect, int scope, int background, Color32[] draft)
+    private void CompositeLarge(Texture2D output, RectInt rect, int scope, int background, Color32[] draft, Layer[] batch, bool omitCurrent = false)
     {
         int stride = rect.width;
         int lines = Math.Min(rect.height, 1048576 / stride);
         int required = stride * lines;
         if (compositeBuffer == null || compositeBuffer.Length < required) compositeBuffer = new Color32[Mathf.NextPowerOfTwo(required)];
         var buffer = compositeBuffer;
-        var srcs = new Color32[Layers.Count][];
-        var opacities = new float[Layers.Count];
-        var modes = new Blend[Layers.Count];
+        int capacity = Layers.Count;
+        var srcs = new Color32[capacity][];
+        var opacities = new float[capacity];
+        var modes = new Blend[capacity];
         int count = 0;
         int first = scope == 1 ? Index : Layers.Count - (scope == 2 ? 2 : 1);
         int last = scope == 1 ? Index : 0;
         for (int k = first; k >= last; --k)
         {
             var item = Layers[k];
-            if ((item.Hidden && scope != 1) || item.Opacity == 0) continue;
+            if ((omitCurrent && k == Index) || (item.Hidden && scope != 1) || item.Opacity == 0) continue;
             EnsureRamp(item, rect);
-            var source = k == Index && draft != null ? draft : item.Visible;
+            var source = k == Index && draft != null ? draft : batch?[k]?.Pixels ?? item.Visible;
             if (source == null) continue;
             srcs[count] = source;
             opacities[count] = item.Opacity * .01f;
@@ -416,11 +496,11 @@ internal sealed partial class LgcStudioDocument : IDisposable
     }
 
     // 先合成图层，再填充透明部分，背景色不参与图层混合运算。
-    private void Composite(Texture2D output, RectInt rect, int scope, int background, Color32[] draft = null)
+    private void Composite(Texture2D output, RectInt rect, int scope, int background, Color32[] draft = null, Layer[] batch = null)
     {
         if (rect.width * rect.height >= 131072)
         {
-            CompositeLarge(output, rect, scope, background, draft);
+            CompositeLarge(output, rect, scope, background, draft, batch);
             return;
         }
         var data = output.GetPixelData<Color32>(0);
@@ -433,7 +513,7 @@ internal sealed partial class LgcStudioDocument : IDisposable
         {
             var item = Layers[k];
             EnsureRamp(item, rect);
-            var src = k == Index && draft != null ? draft : item.Visible;
+            var src = k == Index && draft != null ? draft : batch?[k]?.Pixels ?? item.Visible;
             if ((item.Hidden && scope != 1) || src == null || item.Opacity == 0) continue;
             float opacity = item.Opacity * .01f;
             for (int y = rect.y; y < top; ++y)

@@ -50,7 +50,7 @@ internal sealed class LgcStudioToolOptions : ScrollView
         ink.tooltip = "文字颜色";
         ActionButton(text, "新建文字图层");
         ActionButton(text, "更新当前文字").SetEnabled(false);
-        var textHint = new Label("选择文字层后可重新编辑，使用选择工具调整位置") ;
+        var textHint = new Label("2D 使用选择工具调整位置，3D 创建文字后在模型上定位") ;
         textHint.AddToClassList("size-hint");
         text.Add(textHint);
         var gradient = Page("渐变");
@@ -214,6 +214,8 @@ internal sealed class LgcStudioToolOptions : ScrollView
         page.Add(new LgcStudioNumber(tool + "-size", "大小", 1, 256, 32, "px", true));
         page.Add(new LgcStudioNumber(tool + "-opacity", "不透明度", 0, 100, 100, "%", true));
         page.Add(new LgcStudioNumber(tool + "-hardness", "边缘硬度", 0, 100, 100, "%", true));
+        page.Add(new LgcStudioNumber(tool + "-smooth", "笔画平滑", 0, 100, 15, "%", true)
+            { tooltip = "减少手抖，0 为关闭，直线不受影响" });
     }
 
     private void BuildTransform(VisualElement page, Texture2D flipIcon)

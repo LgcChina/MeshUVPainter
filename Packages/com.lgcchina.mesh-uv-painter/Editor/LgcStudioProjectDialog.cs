@@ -105,11 +105,34 @@ internal sealed partial class LgcStudioSettingsDialog
         confirm.text = T("关闭");
         if (doc == null) { Note("project-empty", "请先拖入模型或打开工程"); return; }
         string path = doc.Path;
-        string size = File.Exists(path) ? EditorUtility.FormatBytes(new FileInfo(path).Length) : T("尚未保存工程");
+        string size = File.Exists(path) ? T("上次保存") + " " + EditorUtility.FormatBytes(new FileInfo(path).Length) : T("尚未保存工程");
         var info = Note("project-summary", $"{doc.Width} × {doc.Height} px   ·   {size}   ·   " +
             (string.IsNullOrEmpty(path) ? doc.Name : Path.GetFileName(path)));
         info.enableRichText = false;
         info.tooltip = path ?? info.text;
+        long packedBytes = doc.PackedSize;
+        foreach (string asset in doc.AssetPaths()) packedBytes += doc.PackedAssetSize(asset);
+        var liveSize = Note("project-size", T("当前工程") + "  …  ·  " + T("打包原图") + "  " + EditorUtility.FormatBytes(packedBytes));
+        liveSize.style.flexShrink = 0;
+        var cancelMeasure = new System.Threading.CancellationTokenSource();
+        liveSize.RegisterCallback<DetachFromPanelEvent>(_ => cancelMeasure.Cancel());
+        void Measure()
+        {
+            System.Threading.Tasks.Task<long> task;
+            try { task = doc.MeasureProject(cancelMeasure.Token); }
+            catch (Exception e) { liveSize.text = T("无法计算工程大小"); liveSize.tooltip=e.Message; return; }
+            IVisualElementScheduledItem poll = null;
+            poll = liveSize.schedule.Execute(() =>
+            {
+                if (!task.IsCompleted) return;
+                poll.Pause();
+                string result = task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? EditorUtility.FormatBytes(task.Result) : "—";
+                liveSize.text = T("当前工程") + "  " + result + "  ·  " + T("打包原图") + "  " + EditorUtility.FormatBytes(packedBytes);
+                liveSize.tooltip = task.Exception?.GetBaseException().Message ?? (task.IsCanceled ? "—" :
+                    T("当前工程") + "  " + task.Result.ToString("N0") + " B  ·  " + T("打包原图") + "  " + packedBytes.ToString("N0") + " B");
+            }).Every(100);
+        }
+        liveSize.schedule.Execute(Measure).StartingIn(100);
         var binding = Binding();
         string description = doc.Link?.description ?? T("尚未绑定模型");
         var source = Note("project-model", description);
@@ -198,8 +221,12 @@ internal sealed partial class LgcStudioSettingsDialog
                         string ext = Path.GetExtension(filename).TrimStart('.').ToLowerInvariant();
                         if (ext != "png" && ext != "jpg" && ext != "jpeg") return;
                         string to = EditorUtility.SaveFilePanel(T("提取原图"),"",Path.GetFileNameWithoutExtension(filename),ext);
-                        if (!string.IsNullOrEmpty(to) && Path.GetExtension(to).Equals("."+ext,StringComparison.OrdinalIgnoreCase))
-                            doc.ExtractFile(key,to);
+                        if (string.IsNullOrEmpty(to)) return;
+                        if (!Path.GetExtension(to).Equals("."+ext,StringComparison.OrdinalIgnoreCase))
+                        { notice.text = T("请保留原图扩展名") + " ." + ext; return; }
+                        doc.ExtractFile(key,to);
+                        notice.text = T("已导出") + "  " + to;
+                        Locate(to);
                     }
                     catch (Exception e) { notice.text = e.Message; }
                 }) { text = T("提取原图") };

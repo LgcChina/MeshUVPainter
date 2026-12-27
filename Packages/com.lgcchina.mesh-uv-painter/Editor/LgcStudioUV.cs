@@ -66,15 +66,16 @@ internal sealed partial class LgcStudioCanvas
         Repaint();
     }
 
-    private void EnsureMask(int expansion)
+    private void EnsureMask(int expansion, bool mapPadding = false)
     {
-        if (maskReady && margin == expansion) return;
+        if (maskReady && margin == expansion && (!mapPadding || mask.HasPaddingMap)) return;
+        ClearFillHover();
         if (mask == null) mask = new LgcStudioMask(target, doc.Width, doc.Height);
         bool isolated = onlyEditable || onlyVisible;
         // 先排除不可覆盖的面，再拓展到空白像素。直接与原选区求交会截掉全部外扩部分。
         editableUV = hasRules ? mask.Permissions(target, face =>
             !locked.Contains(face) && !hidden.Contains(face) && (!isolated || picked.Contains(face)), false) : null;
-        mask.Build(target.Active, expansion, picked, editableUV);
+        mask.Build(target.Active, expansion, picked, editableUV, mapPadding);
         if (isolated)
             for (int i = 0; i < editableUV.Length; i++) editableUV[i] = mask.Id[i] > 0;
         boundary = null;
@@ -106,6 +107,7 @@ internal sealed partial class LgcStudioCanvas
 
     public void RefreshUV()
     {
+        ClearFillHover();
         if (HasTransform) FinishOperation();
         bool any = picked.Count != 0;
         pendingBoundary?.Pause();
@@ -151,6 +153,7 @@ internal sealed partial class LgcStudioCanvas
             pickedUV = highlight?.ToArray();
             visibleUV = onlyVisible ? pickedUV : visible?.ToArray();
         }
+        if (In3D && !viewport.SameFaces(visibleUV ?? target.Active)) Set3D(true, true);
         Repaint();
     }
 
